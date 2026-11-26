@@ -1,0 +1,14 @@
+# Applied once per site, with `site_name` and `site_config` (one entry of
+# bloomery_sites, see tasks/sites-validate.yml).
+
+# Use this image (an ID or a tag already on the host) instead of the
+# site's `image`. upgrade.yml sets it to roll back.
+site_image_pin: ""
+# False: a site that runs already keeps its image (a plain configure never
+# upgrades a site by surprise). True (upgrade.yml): move to the site's
+# `image`, i.e. the last `make image` for `current`.
+site_upgrade: false
+# Run migrations and rebuild every page even if nothing looks changed.
+site_force_prepare: false
+# How long the engine may take to become healthy.
+site_start_timeout: 300

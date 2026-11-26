@@ -1,0 +1,53 @@
+# The edge: one Caddy per server in front of every site. It owns ports 80
+# and 443, serves each site's published files and passes the rest to that
+# site's engine.
+#
+# It joins each site's `edge` network (scripts/edge-attach.sh does that
+# while it runs, so adding a site never restarts it) and no other network.
+# It sees one folder of the host, read-only: the tree of working copies
+# (site source and published HTML), never a database or a media folder.
+#
+# Local use (`make up` starts the local site first, then this):
+#   docker compose -f compose/edge.yml up -d --wait
+#
+# On servers Ansible copies this file to /opt/bloomery/edge/ and writes a
+# `.env` beside it.
+name: edge
+
+services:
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2.11.8-alpine}
+    container_name: bloomery-edge
+    restart: ${RESTART_POLICY:-unless-stopped}
+    ports:
+      - "${HTTP_BIND:-127.0.0.1:80}:80"
+      - "${HTTPS_BIND:-127.0.0.1:443}:443"
+      - "${HTTPS_BIND:-127.0.0.1:443}:443/udp"
+    volumes:
+      - ${CADDYFILE:-./Caddyfile}:/etc/caddy/Caddyfile:ro
+      # One file per site (`<name>.caddy`), imported by the Caddyfile. A
+      # folder, so a new file is seen by `caddy reload`.
+      - ${EDGE_SITES_DIR:-./local}:/etc/caddy/sites:ro
+      # Servers: /srv/bloomery/www, one folder per site. Locally: the www
+      # volume of the `local` site.
+      - ${WWW_ROOT:-site-local_www}:/srv/www:ro
+      - ${CADDY_DATA:-caddy-data}:/data
+      - caddy-config:/config
+    read_only: true
+    cap_drop: [ALL]
+    # The caddy binary carries this file capability; exec fails without it.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  caddy-data:
+  caddy-config:
+  # Made by `docker compose -f compose/site.yml up` (the local site).
+  site-local_www:
+    external: true

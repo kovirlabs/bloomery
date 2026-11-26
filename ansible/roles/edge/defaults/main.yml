@@ -1,0 +1,2 @@
+# Where the edge's Compose file, Caddyfile and site files live.
+edge_dir: "{{ bloomery_root }}/edge"

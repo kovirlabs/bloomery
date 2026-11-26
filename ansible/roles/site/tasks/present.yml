@@ -1,0 +1,256 @@
+# Deploy or update one site: folders, source, image, Compose project, then
+# Postgres -> migrations and build -> the engine, then its file in the edge
+# and a check through the edge. Traffic never reaches an app without its
+# schema, and nothing here touches another site's containers.
+- name: Only the container runtime is implemented
+  ansible.builtin.assert:
+    that: runtime == "container"
+    fail_msg: "runtime: native (systemd units) is planned; use runtime: container."
+    quiet: true
+
+- name: Load the secrets of site {{ site_name }}
+  ansible.builtin.include_tasks: ../../../tasks/site-secrets.yml
+
+# --- Folders ---------------------------------------------------------------
+- name: Create the config folder
+  ansible.builtin.file:
+    path: "{{ site_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Create the data folders
+  when: bloomery_data_root | length > 0
+  block:
+    - name: Create the working-copy and media folders
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.owner }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { path: "{{ bloomery_data_root }}/sites", owner: 0, mode: "0755" }
+        - { path: "{{ site_data_dir }}", owner: 0, mode: "0755" }
+        - { path: "{{ site_data_dir }}/dump", owner: 0, mode: "0700" }
+        - { path: "{{ site_www_dir }}", owner: "{{ wrought_uid }}", mode: "0755" }
+        - { path: "{{ site_media_dir }}", owner: "{{ wrought_uid }}", mode: "0755" }
+      loop_control:
+        label: "{{ item.path }}"
+
+    # No owner or mode: the postgres image takes ownership of its data folder
+    # (uid 999, mode 0700) on first start, and setting them here would undo it.
+    - name: Create the database folder # noqa: risky-file-permissions
+      ansible.builtin.file:
+        path: "{{ site_postgres_dir }}"
+        state: directory
+
+# --- Site source -------------------------------------------------------------
+- name: Copy the site source
+  ansible.posix.synchronize:
+    src: "{{ site_config.src_path | regex_replace('/*$', '/') }}"
+    dest: "{{ site_dir }}/src/"
+    delete: true
+    checksum: true
+    archive: false
+    recursive: true
+    rsync_opts:
+      - "--chmod=D755,F644"
+      - "--exclude=/{{ site_config.output }}"
+      - "--exclude=/data"
+      - "--exclude=.git"
+  register: site_src_sync
+  when: not site_local
+
+- name: Note where the source is
+  ansible.builtin.set_fact:
+    site_src_dir: "{{ (site_config.src_path | realpath) if site_local else (site_dir ~ '/src') }}"
+    site_src_changed: "{{ site_src_sync is changed }}"
+
+# --- Image -------------------------------------------------------------------
+- name: Read the image the site runs now # noqa: command-instead-of-module
+  ansible.builtin.command: sed -n 's/^WROUGHT_IMAGE=//p' {{ site_dir }}/.env
+  register: site_image_current
+  changed_when: false
+  failed_when: false
+
+# A pin (rollback) wins; then a running site keeps its image unless this is
+# an upgrade; then the site's `image`.
+- name: Choose the image
+  ansible.builtin.set_fact:
+    site_image_before: "{{ site_image_current.stdout | default('') | trim }}"
+    site_image_want: >-
+      {{ site_image_pin if site_image_pin | length > 0
+         else (site_image_current.stdout | trim) if (site_image_current.stdout | default('') | trim | length > 0 and not site_upgrade | bool)
+         else (wrought_image_tag | default('')) if site_config.image == 'current'
+         else site_config.image }}
+
+- name: Check that an image was built
+  ansible.builtin.assert:
+    that: site_image_want | length > 0
+    fail_msg: "No image to deploy for site {{ site_name }}: run `make image` first (it writes build/image.yml)."
+    quiet: true
+
+- name: Look for the image on the host
+  ansible.builtin.command: docker image inspect --format {% raw %}'{{.Id}}'{% endraw %} {{ site_image_want }}
+  register: site_image_present
+  changed_when: false
+  failed_when: false
+
+- name: Load the image from its archive
+  when: site_image_present.rc != 0
+  block:
+    # The archive of the last build, or of an earlier one: `make image`
+    # keeps the last five as build/wrought-<12 hex>.tar.
+    - name: Find the image's archive
+      ansible.builtin.stat:
+        path: "{{ site_archive }}"
+      vars:
+        site_archive: >-
+          {{ wrought_image_archive if (site_image_want == (wrought_image_tag | default('')) and wrought_image_archive is defined)
+             else (playbook_dir ~ '/../../build/wrought-' ~ (site_image_want | regex_replace('^wrought:', '')) ~ '.tar') }}
+      delegate_to: localhost
+      become: false
+      register: site_archive_stat
+
+    - name: Require the archive
+      ansible.builtin.assert:
+        that: site_archive_stat.stat.exists and site_image_want is not match('^sha256:')
+        fail_msg: >-
+          Site {{ site_name }} needs the image {{ site_image_want }}, which is neither on
+          {{ inventory_hostname }} nor among the archives in build/ (`make image` keeps the
+          last five builds). Build it, or pin the site to an image that exists.
+        quiet: true
+
+    - name: Copy the image archive to the host
+      ansible.builtin.copy:
+        src: "{{ site_archive_stat.stat.path }}"
+        dest: "{{ bloomery_root }}/image-{{ site_name }}.tar"
+        mode: "0600"
+
+    - name: Load the image archive
+      ansible.builtin.command: docker load --input {{ bloomery_root }}/image-{{ site_name }}.tar
+      changed_when: true
+
+    - name: Remove the copied archive
+      ansible.builtin.file:
+        path: "{{ bloomery_root }}/image-{{ site_name }}.tar"
+        state: absent
+
+# Pin by ID: the env file names the exact image, so a tag moved later
+# cannot change what runs. (Docker's containerd image store gives IDs of its
+# own, so the ID is read on the host, not taken from the build machine.)
+- name: Resolve the image ID
+  ansible.builtin.command: docker image inspect --format {% raw %}'{{.Id}}'{% endraw %} {{ site_image_want }}
+  register: site_image_id_cmd
+  changed_when: false
+
+- name: Note the image
+  ansible.builtin.set_fact:
+    site_image_id: "{{ site_image_id_cmd.stdout | trim }}"
+
+# The image a failed upgrade goes back to.
+- name: Remember the previous image
+  ansible.builtin.copy:
+    dest: "{{ site_dir }}/previous-image"
+    content: "{{ site_image_before }}\n"
+    mode: "0644"
+  when:
+    - site_image_before | length > 0
+    - site_image_before != site_image_id
+
+# --- Postgres tuning ---------------------------------------------------------
+# Sized by the site's Postgres allotment (its memory limit), not the host's
+# RAM: a quarter for buffers, half assumed as file cache.
+- name: Work out the Postgres tuning
+  ansible.builtin.set_fact:
+    site_pg_tuning:
+      PG_SHARED_BUFFERS: "{{ [[(ram | int) // 4, 128] | max, 8192] | min }}MB"
+      PG_EFFECTIVE_CACHE_SIZE: "{{ [(ram | int) // 2, 256] | max }}MB"
+      PG_WORK_MEM: "{{ [[(ram | int) // 4 // 50, 4] | max, 64] | min }}MB"
+      PG_MAINTENANCE_WORK_MEM: "{{ [[(ram | int) // 16, 64] | max, 1024] | min }}MB"
+      PG_MAX_CONNECTIONS: "50"
+      PG_SHM_SIZE: "{{ [[(ram | int) // 8, 256] | max, 1024] | min }}mb"
+  vars:
+    ram: "{{ site_config.postgres_memory_mb }}"
+
+# --- Compose project -----------------------------------------------------------
+- name: Install the Compose file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../compose/site.yml"
+    dest: "{{ site_dir }}/compose.yml"
+    mode: "0644"
+
+- name: Write the env file (settings and secrets)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ site_dir }}/.env"
+    mode: "0600"
+  no_log: true
+
+- name: Start PostgreSQL
+  community.docker.docker_compose_v2:
+    project_src: "{{ site_dir }}"
+    services: [postgres]
+    state: present
+    wait: true
+    wait_timeout: 180
+
+# `prepare` copies the site into its working folder, migrates and builds.
+# It runs here, before the server: on the first deploy and whenever the
+# site or the image changed. (Plain `docker compose up` runs it as a
+# dependency of the server on every start; Ansible starts the services
+# without dependencies so that a run that changes nothing reports nothing.)
+- name: Check whether the server has been started before
+  ansible.builtin.command: docker compose ps --all --quiet wrought
+  args:
+    chdir: "{{ site_dir }}"
+  register: site_container
+  changed_when: false
+
+- name: Run migrations and build the site
+  ansible.builtin.command: >-
+    docker compose run --rm --no-deps
+    -e WROUGHT_FORCE_BUILD={{ '1' if (site_force_prepare | bool or site_image_before != site_image_id) else '0' }}
+    prepare
+  args:
+    chdir: "{{ site_dir }}"
+  changed_when: true
+  when: >-
+    site_container.stdout | trim | length == 0
+    or site_src_changed | bool
+    or site_force_prepare | bool
+    or site_image_before != site_image_id
+
+# The running server read site.toml and the templates when it started.
+- name: Restart the engine to load the changed site
+  ansible.builtin.command: docker compose restart wrought
+  args:
+    chdir: "{{ site_dir }}"
+  changed_when: true
+  when:
+    - site_container.stdout | trim | length > 0
+    - site_src_changed | bool
+
+- name: Start the engine
+  community.docker.docker_compose_v2:
+    project_src: "{{ site_dir }}"
+    services: [wrought]
+    dependencies: false
+    state: present
+    wait: true
+    wait_timeout: "{{ site_start_timeout }}"
+
+# --- The edge ------------------------------------------------------------------
+- name: Write the site's file for the edge
+  ansible.builtin.template:
+    src: site.caddy.j2
+    dest: "{{ site_edge_file }}"
+    mode: "0644"
+
+- name: Attach the edge to the site's network and reload it
+  ansible.builtin.command: "{{ bloomery_edge_attach }}"
+  register: site_attach
+  changed_when: site_attach.stdout | length > 0
+
+- name: Check through the edge, site {{ site_name }}
+  ansible.builtin.include_tasks: check.yml

@@ -1,0 +1,128 @@
+# One Wrought site: PostgreSQL and the engine. Every site on a server is
+# its own Compose project made from this file; the shared Caddy in front
+# is compose/edge.yml.
+#
+# Local use needs nothing else (`make up` runs this, then the edge):
+#   docker compose -f compose/site.yml up -d --wait
+#
+# On servers Ansible copies this file to /opt/bloomery/sites/<name>/ and
+# writes a `.env` beside it with that site's values.
+#
+# Start order (traffic never reaches an app without its schema): postgres
+# is healthy -> `prepare` migrates and builds -> wrought serves and is
+# healthy.
+#
+# Two networks, both private to the site: `db` (Postgres and the engine;
+# no way out) and `edge` (the engine and the shared Caddy, which reaches
+# the engine by the alias `site-<name>`). Postgres is on `db` only.
+#
+# Every setting has a local default. The defaults for passwords and keys
+# are public: LOCAL DEVELOPMENT ONLY. Ansible always sets real ones.
+name: site-${SITE_NAME:-local}
+
+x-wrought: &wrought
+  image: ${WROUGHT_IMAGE:-wrought:dev}
+  environment:
+    ENGINE_DATABASE_URL: postgres://wrought:${POSTGRES_PASSWORD:-wrought-local-only}@postgres:5432/wrought
+    ENGINE_SECRET_KEY: ${ENGINE_SECRET_KEY:-local-only key, not a secret, 0123456789abcdef}
+    ENGINE_PUBLIC_URL: ${ENGINE_PUBLIC_URL:-https://localhost}
+    ENGINE_SMTP_URL: ${ENGINE_SMTP_URL:-}
+    WROUGHT_FORCE_BUILD: ${WROUGHT_FORCE_BUILD:-0}
+  volumes:
+    # The site source, read-only; `prepare` copies it into the working
+    # copy at /site, where the engine also writes the published HTML.
+    - ${SRC_DIR:-../site}:/src:ro
+    - ${WWW_DIR:-www}:/site
+    - ${MEDIA_DIR:-media}:/var/lib/wrought/media
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  mem_limit: ${ENGINE_MEMORY:-512m}
+  cpus: ${SITE_CPUS:-1.0}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17.12}
+    restart: ${RESTART_POLICY:-unless-stopped}
+    # Tuning comes from the `site` Ansible role (sized by the site's memory
+    # allotment); the defaults suit a laptop.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-128MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-512MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-4MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-64MB}
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-50}
+    shm_size: ${PG_SHM_SIZE:-256mb}
+    mem_limit: ${POSTGRES_MEMORY:-512m}
+    cpus: ${SITE_CPUS:-1.0}
+    environment:
+      POSTGRES_USER: wrought
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wrought-local-only}
+      POSTGRES_DB: wrought
+    volumes:
+      - ${POSTGRES_DIR:-pgdata}:/var/lib/postgresql/data
+    networks: [db]
+    healthcheck:
+      # Over TCP: during initdb the image runs a temporary server that
+      # listens only on the Unix socket (Wrought's DECISIONS.md, v0.4).
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U wrought -d wrought"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+
+  # Migrations, then a build when the site has none yet or its source
+  # changed. Runs to completion before the server starts.
+  prepare:
+    <<: *wrought
+    command: ["prepare"]
+    restart: "no"
+    networks: [db]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  wrought:
+    <<: *wrought
+    command: ["serve"]
+    restart: ${RESTART_POLICY:-unless-stopped}
+    networks:
+      db: {}
+      edge:
+        aliases: ["site-${SITE_NAME:-local}"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      prepare:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wrought-entrypoint", "health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+networks:
+  db:
+    name: site-${SITE_NAME:-local}-db
+    internal: true
+  edge:
+    name: site-${SITE_NAME:-local}-edge
+    labels:
+      io.bloomery.edge: "true"
+
+# On servers WWW_DIR, MEDIA_DIR and POSTGRES_DIR are folders on the data
+# disk instead of these.
+volumes:
+  pgdata:
+  www:
+  media:

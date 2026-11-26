@@ -1,0 +1,30 @@
+# Bare metal (or a Proxmox VM): copy to hosts.yml and fill in.
+#
+# Start from a minimal Debian or Ubuntu install that you can reach over SSH
+# with your key, as root or as a user with sudo. Then:
+#   make secrets   TARGET=baremetal              # shared: the backup key
+#   make secrets   TARGET=baremetal SITE=acme    # one per site
+#   make configure TARGET=baremetal
+all:
+  hosts:
+    forge:
+      ansible_host: 192.0.2.10
+      ansible_user: root
+      runtime: container
+      tls_mode: you@example.org        # ACME account email; or `internal`
+      admin_users:
+        - name: you
+          keys:
+            - "ssh-ed25519 AAAA... you@laptop"
+      ssh_allowed_cidrs: ["203.0.113.0/24"]
+      # The sites of this server. Settings and defaults: site_defaults in
+      # ansible/group_vars/all.yml. `src` is a folder on this machine,
+      # absolute or relative to this repository.
+      sites:
+        acme:
+          domains: [www.acme.example, acme.example]   # the first is canonical
+          src: ~/sites/acme
+        harbour:
+          domains: [harbour.example]
+          src: ~/sites/harbour
+          memory_mb: 1536

@@ -1,0 +1,115 @@
+# The edge: one Caddy per server in front of every site (compose/edge.yml,
+# project `edge`, container bloomery-edge). It runs before any site; each
+# site then writes its file into sites/ and calls the attach command.
+- name: Create the edge folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ bloomery_root }}"
+    - "{{ edge_dir }}"
+    - "{{ edge_dir }}/sites"
+
+- name: Create the data folders of the edge
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ bloomery_data_root }}", mode: "0755" }
+    - { path: "{{ bloomery_data_root }}/edge", mode: "0700" }
+    - { path: "{{ bloomery_data_root }}/edge/caddy", mode: "0700" }
+    - { path: "{{ bloomery_data_root }}/www", mode: "0755" }
+  loop_control:
+    label: "{{ item.path }}"
+  when: bloomery_data_root | length > 0
+
+# Without a data root (the local target) Caddy mounts the `local` site's
+# working-copy volume, which must exist before Caddy starts. Labelled as
+# Compose's own, so the site project adopts it.
+- name: Look for the local site's working-copy volume
+  ansible.builtin.command: docker volume ls --quiet --filter name=^site-local_www$
+  register: edge_local_volume
+  changed_when: false
+  when: bloomery_data_root | length == 0
+
+- name: Create the local site's working-copy volume
+  ansible.builtin.command: >-
+    docker volume create
+    --label com.docker.compose.project=site-local
+    --label com.docker.compose.volume=www
+    site-local_www
+  changed_when: true
+  when: bloomery_data_root | length == 0 and edge_local_volume.stdout | length == 0
+
+- name: Install the Compose file and the Caddyfile
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../compose/{{ item.src }}"
+    dest: "{{ edge_dir }}/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: edge.yml, dest: compose.yml }
+    - { src: Caddyfile, dest: Caddyfile }
+  loop_control:
+    label: "{{ item.dest }}"
+  register: edge_files
+
+- name: Write the env file
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ edge_dir }}/.env"
+    mode: "0644"
+
+- name: Install the attach command and its boot unit
+  when: manage_host | bool
+  block:
+    - name: Install the attach command
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../scripts/edge-attach.sh"
+        dest: /usr/local/sbin/bloomery-edge-attach
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install the boot unit
+      ansible.builtin.template:
+        src: bloomery-edge-attach.service.j2
+        dest: /etc/systemd/system/bloomery-edge-attach.service
+        owner: root
+        group: root
+        mode: "0644"
+      register: edge_unit
+
+    - name: Enable the boot unit
+      ansible.builtin.systemd_service:
+        name: bloomery-edge-attach.service
+        enabled: true
+        daemon_reload: "{{ edge_unit is changed }}"
+
+- name: Start Caddy
+  community.docker.docker_compose_v2:
+    project_src: "{{ edge_dir }}"
+    dependencies: false
+    state: present
+    wait: true
+    wait_timeout: 120
+  register: edge_up
+
+# The Caddyfile is one bind-mounted file: a new copy is a new inode, which a
+# running container does not see until it restarts. (Site files are in a
+# mounted folder; a reload sees them.)
+- name: Restart Caddy after a Caddyfile change
+  ansible.builtin.command: docker compose restart caddy
+  args:
+    chdir: "{{ edge_dir }}"
+  changed_when: true
+  when: edge_files.results[1] is changed and edge_up is not changed
+
+# A new or recreated Caddy container has no site networks yet.
+- name: Attach Caddy to the site networks and reload it
+  ansible.builtin.command: "{{ bloomery_edge_attach }}"
+  register: edge_attach
+  changed_when: edge_attach.stdout | length > 0

@@ -1,0 +1,10 @@
+# Ports the host firewall lets in besides SSH. Docker publishes 80 and 443
+# itself (through its own NAT rules); they are listed here so the host
+# stays reachable if Caddy ever runs natively.
+hardening_open_tcp: [80, 443]
+hardening_open_udp: [443]
+# auditd talks to the kernel's one audit system. In a container that is the
+# host's kernel, so it is skipped there.
+hardening_auditd: "{{ ansible_facts.virtualization_type | default('') not in ['docker', 'container', 'containerd', 'podman', 'lxc'] }}"
+hardening_fail2ban_maxretry: 5
+hardening_fail2ban_bantime: 1h

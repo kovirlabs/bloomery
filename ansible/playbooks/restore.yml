@@ -1,0 +1,49 @@
+# Restore one site's database and media from a backup. REPLACES its data.
+#   make restore TARGET=<env> SITE=<name> CONFIRM=yes                the latest snapshot
+#   make restore TARGET=<env> SITE=<name> CONFIRM=yes SNAPSHOT=1a2b3c4d
+#   make restore TARGET=<env> SITE=<new> FROM=<name> CONFIRM=yes     another site's backup
+# Snapshots hold paths relative to the site, so FROM may be a site of
+# another server that shares the restic repository and key.
+- name: Restore a site from a backup
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    restore_from: ""
+    restore_snapshot: ""
+  tasks:
+    - name: Check the sites
+      ansible.builtin.import_tasks: ../tasks/sites-validate.yml
+
+    - name: Require a site and confirmation
+      ansible.builtin.assert:
+        that:
+          - site_only | length > 0
+          - confirm_restore | default(false) | bool
+        fail_msg: >-
+          {{ 'Name the site to restore: SITE=<name>.' if site_only | length == 0 else
+             'This replaces the database and media of site ' ~ site_only ~ ' on ' ~ inventory_hostname ~ '. Run with CONFIRM=yes.' }}
+        quiet: true
+
+    - name: Restore the site
+      when: site_only in bloomery_sites
+      block:
+        - name: Restore site {{ site_only }}
+          ansible.builtin.command: >-
+            /usr/local/sbin/bloomery-restore --site {{ site_only }}
+            {{ ('--from ' ~ restore_from) if restore_from | length > 0 else '' }}
+            {{ ('--snapshot ' ~ restore_snapshot) if restore_snapshot | length > 0 else '' }}
+          register: restore_run
+          changed_when: true
+
+        - name: Show the result
+          ansible.builtin.debug:
+            msg: "{{ restore_run.stdout_lines }}"
+
+        - name: Check the site through the edge
+          ansible.builtin.include_role:
+            name: site
+            tasks_from: check
+          vars:
+            site_name: "{{ site_only }}"
+            site_config: "{{ bloomery_sites[site_only] }}"

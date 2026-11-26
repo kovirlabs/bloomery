@@ -1,0 +1,10 @@
+# A separation mode that is not implemented yet.
+all:
+  hosts:
+    server:
+      bloomery_env: local
+      sites:
+        acme:
+          domains: [acme.example]
+          src: site
+          mode: shared-db

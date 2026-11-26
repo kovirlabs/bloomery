@@ -1,0 +1,8 @@
+# A site without domains.
+all:
+  hosts:
+    server:
+      bloomery_env: local
+      sites:
+        acme:
+          src: site

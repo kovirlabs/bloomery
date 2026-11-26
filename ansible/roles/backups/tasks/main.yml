@@ -1,0 +1,87 @@
+# Nightly backups with restic, one repository per server: per site a
+# database dump and the media folder, with retention and a restore check
+# (each dump is loaded into a scratch database after the backup, so a
+# backup that cannot be restored is noticed the next morning, not on the
+# day it is needed). The scripts take a site name: bloomery-backup and
+# bloomery-restore.
+- name: Install restic
+  ansible.builtin.apt:
+    name: restic
+    state: present
+
+- name: Create the backup folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - /etc/bloomery
+    - "{{ bloomery_data_root }}/backups"
+
+- name: Write the backup settings (repository and its key)
+  ansible.builtin.template:
+    src: backup.env.j2
+    dest: /etc/bloomery/backup.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+# The nightly run walks this list; `--site` works for any site.
+- name: Write the list of sites to back up
+  ansible.builtin.copy:
+    dest: /etc/bloomery/backup-sites
+    content: |
+      # Managed by Bloomery (backups role): the sites the nightly backup takes.
+      {% for name, s in bloomery_sites | dictsort if s.state == 'present' and s.backups | bool %}
+      {{ name }}
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the backup and restore scripts
+  ansible.builtin.template:
+    src: "{{ item }}.sh.j2"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0750"
+  loop:
+    - bloomery-backup
+    - bloomery-restore
+
+- name: Create the restic repository if there is none
+  ansible.builtin.shell: |
+    set -eu
+    . /etc/bloomery/backup.env
+    if restic cat config >/dev/null 2>&1; then
+      echo exists
+    else
+      restic init
+    fi
+  args:
+    executable: /bin/bash
+  register: backups_init
+  changed_when: "'exists' not in backups_init.stdout"
+
+- name: Install the systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - bloomery-backup.service
+    - bloomery-backup.timer
+  register: backups_units
+
+- name: Enable the nightly backup
+  ansible.builtin.systemd_service:
+    name: bloomery-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: "{{ backups_units is changed }}"

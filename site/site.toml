@@ -1,0 +1,116 @@
+# The starter site Bloomery deploys when you have not pointed it at your own:
+# Wrought's `cms-site` example (articles, authors, topics, media, search, the
+# admin). Replace this folder, or point Bloomery at your own site: SRC_DIR
+# for `make up`, a site's `src` in the inventory's `sites` map for Ansible.
+#
+# Two things differ from the Wrought example, and your own site needs them
+# too when Bloomery deploys it:
+#   * `[media] dir` is the absolute path of the media volume;
+#   * `[auth] behind_proxy = true`, because Caddy is always in front.
+# The public address comes from ENGINE_PUBLIC_URL and the database from
+# ENGINE_DATABASE_URL, both set by Bloomery.
+[site]
+name = "CMS Site"
+base_url = "https://localhost"
+description = "Notes from the workshop, published from a database."
+author = "The Workshop"
+language = "en"
+output = "public"
+nav = [
+  { label = "Articles", url = "/articles/" },
+  { label = "Topics", url = "/topics/" },
+  { label = "Search", url = "/search/" },
+  { label = "About", url = "/about/" },
+]
+
+[site.extra]
+favicon = "/favicon.svg"
+
+[database]
+max_connections = 5
+
+[render]
+default = "publish"
+
+[publish]
+target = "disk"
+
+# A paginated list: /articles/, /articles/page/2/, ... A new article adds a
+# page when needed; templates get `listing` (items, pagination).
+[[routes]]
+path = "/articles/"
+template = "articles.html"
+title = "Articles"
+description = "Everything published so far."
+
+[routes.list]
+type = "article"
+per_page = 5
+
+[[routes]]
+path = "/articles/{slug}/"
+type = "article"
+template = "article.html"
+
+[[routes]]
+path = "/authors/{slug}/"
+type = "author"
+template = "author.html"
+
+[[routes]]
+path = "/topics/"
+template = "topics.html"
+title = "Topics"
+
+[[routes]]
+path = "/topics/{term}/"
+taxonomy = "topics"
+template = "topic.html"
+
+[[routes]]
+path = "/colophon/"
+template = "colophon.html"
+mode = "build"
+title = "Colophon"
+
+# Search: the results page is rendered per request (it depends on `?q=`),
+# with the `search` feature's full-text index (Postgres tsvector or SQLite
+# FTS5). Works without JavaScript.
+[[routes]]
+path = "/search/"
+template = "search.html"
+mode = "request"
+title = "Search"
+
+# Rendered for each request, only for signed-in people (others are sent to
+# the sign-in page). Never written to public/.
+[[routes]]
+path = "/account/"
+template = "account.html"
+mode = "request"
+requires = "auth"
+title = "Your account"
+
+# Uploads (the admin's Media library, `engine media add`), on the media
+# volume; served at /media/ by `engine serve`.
+[media]
+dir = "/var/lib/wrought/media"
+max_mb = 10
+
+[search]
+language = "english"
+
+# Accounts (all optional; these are the defaults).
+[auth]
+behind_proxy = true
+session_hours = 12
+idle_minutes = 120
+require_totp_for_admins = false
+
+[ui]
+css = "tagbrush"
+behaviour = "tagaction"
+
+[ui.tokens]
+primary = "#0f766e"
+font_heading = "Georgia, 'Times New Roman', serif"

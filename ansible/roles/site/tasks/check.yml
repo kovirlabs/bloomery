@@ -1,0 +1,31 @@
+# Through the edge, on the host itself: the whole chain (TLS, file or
+# engine) answers on the site's canonical domain (curl, because the uri
+# module cannot pin a name to 127.0.0.1). `--insecure` because this checks
+# the service; the certificate is checked next.
+- name: Check through the edge that it answers, site {{ site_name }} # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    curl --silent --show-error --insecure --output /dev/null
+    --write-out '%{http_code}'
+    --resolve {{ site_config.canonical_domain }}:{{ site_https_port }}:127.0.0.1
+    https://{{ site_config.canonical_domain }}:{{ site_https_port }}{{ site_health_path }}
+  vars:
+    site_https_port: "{{ https_bind.split(':') | last }}"
+  register: site_check
+  changed_when: false
+  retries: 20
+  delay: 3
+  until: site_check.stdout in ['200', '301', '302', '303']
+
+- name: Check the public certificate of site {{ site_name }} # noqa: command-instead-of-module
+  ansible.builtin.command: >-
+    curl --silent --show-error --output /dev/null
+    --resolve {{ site_config.canonical_domain }}:{{ site_https_port }}:127.0.0.1
+    https://{{ site_config.canonical_domain }}:{{ site_https_port }}{{ site_health_path }}
+  vars:
+    site_https_port: "{{ https_bind.split(':') | last }}"
+  register: site_cert
+  changed_when: false
+  retries: 30
+  delay: 5
+  until: site_cert.rc == 0
+  when: site_config.tls != "internal"

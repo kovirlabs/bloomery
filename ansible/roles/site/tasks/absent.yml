@@ -1,0 +1,81 @@
+# Remove one site: a last backup, then stop it, take it off the edge, and
+# set its data aside under removed/<name>-<stamp>/ (`make purge-site`
+# deletes that, and the site's snapshots). Nothing is deleted here but the
+# site's config folder. Safe to repeat: a removed site changes nothing.
+- name: Look for the files of site {{ site_name }}
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ site_dir }}/compose.yml"
+    - "{{ site_www_dir }}"
+    - "{{ site_data_dir if site_data_dir else '/nonexistent' }}"
+  register: site_absent_found
+
+- name: Remove site {{ site_name }}
+  when: site_absent_found.results | selectattr('stat.exists') | list | length > 0
+  vars:
+    site_removed_stamp: "{{ ansible_facts.date_time.date | replace('-', '') }}-{{ ansible_facts.date_time.time | replace(':', '') }}"
+    site_removed_dir: "{{ bloomery_data_root }}/removed/{{ site_name }}-{{ site_removed_stamp }}"
+  block:
+    - name: Check whether the site runs
+      ansible.builtin.command: docker compose ps --quiet --status running postgres
+      args:
+        chdir: "{{ site_dir }}"
+      register: site_absent_running
+      changed_when: false
+      failed_when: false
+
+    - name: Take a last backup
+      ansible.builtin.command: /usr/local/sbin/bloomery-backup --site {{ site_name }} --tag removed
+      changed_when: true
+      when: backups_enabled | bool and site_absent_running.stdout | default('') | length > 0
+
+    - name: Delete the site's file in the edge
+      ansible.builtin.file:
+        path: "{{ site_edge_file }}"
+        state: absent
+
+    # Compose cannot remove a network the edge is still attached to.
+    - name: Detach the edge from the site's network
+      ansible.builtin.command: docker network disconnect site-{{ site_name }}-edge bloomery-edge
+      register: site_absent_detach
+      changed_when: site_absent_detach.rc == 0
+      failed_when: false
+
+    - name: Reload the edge
+      ansible.builtin.command: "{{ bloomery_edge_attach }}"
+      register: site_absent_reload
+      changed_when: site_absent_reload.stdout | length > 0
+
+    - name: Stop the site and remove its containers and networks
+      ansible.builtin.command: docker compose down
+      args:
+        chdir: "{{ site_dir }}"
+        removes: "{{ site_dir }}/compose.yml"
+
+    - name: Set the site's data aside
+      when: bloomery_data_root | length > 0
+      block:
+        - name: Create the folder for the set-aside data
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            owner: root
+            group: root
+            mode: "0700"
+          loop:
+            - "{{ bloomery_data_root }}/removed"
+            - "{{ site_removed_dir }}"
+
+        - name: Move the working copy and the data
+          ansible.builtin.command:
+            cmd: mv {{ item.from }} {{ site_removed_dir }}/{{ item.to }}
+            removes: "{{ item.from }}"
+          loop:
+            - { from: "{{ site_www_dir }}", to: www }
+            - { from: "{{ site_data_dir }}", to: data }
+
+    - name: Delete the site's config folder
+      ansible.builtin.file:
+        path: "{{ site_dir }}"
+        state: absent

@@ -1,0 +1,9 @@
+# A site name with upper case and an underscore.
+all:
+  hosts:
+    server:
+      bloomery_env: local
+      sites:
+        Bad_Name:
+          domains: [bad.example]
+          src: site

@@ -1,0 +1,11 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+project             = "my-project-id"
+region              = "us-central1"
+ssh_keys            = ["ssh-ed25519 AAAA... you@laptop"]
+allowed_admin_cidrs = ["203.0.113.7/32"] # your address: curl -s https://api.ipify.org
+acme_email          = "you@example.org"  # for a real certificate
+# The sites; without `domains` a site gets <name>.<ip>.sslip.io.
+# sites = {
+#   main = { src = "site" }
+#   acme = { src = "/home/you/sites/acme", domains = ["www.acme.example", "acme.example"], memory_mb = 1024 }
+# }

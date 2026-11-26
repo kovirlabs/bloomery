@@ -1,0 +1,63 @@
+# What the server has against what the inventory says, checked before
+# anything on the server changes:
+#   * a site folder the inventory does not list stops the run: deleting a
+#     site from the map is not removing it (that is `state: absent`);
+#   * a name whose data was set aside by a removal cannot be `present`
+#     again until `make purge-site` deletes that data;
+#   * a warning when the sites' memory adds up to more than 80% of the RAM.
+- name: List the sites on the server
+  ansible.builtin.find:
+    paths: "{{ bloomery_root }}/sites"
+    file_type: directory
+    recurse: false
+  register: sites_orphans_found
+
+- name: Stop on sites the inventory does not list
+  ansible.builtin.assert:
+    that: orphans | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }} runs {{ orphans | join(', ') }}, which the inventory does not
+      list. To remove a site, set `state: absent` on it (and run configure); to keep it,
+      put it back in the inventory.
+    quiet: true
+  vars:
+    orphans: >-
+      {{ sites_orphans_found.files | map(attribute='path') | map('basename')
+         | reject('in', bloomery_sites.keys() | list) | sort }}
+  when: site_only | length == 0
+
+- name: List the set-aside data of removed sites
+  ansible.builtin.find:
+    paths: "{{ bloomery_data_root }}/removed"
+    file_type: directory
+    recurse: false
+  register: sites_orphans_removed
+  when: bloomery_data_root | length > 0
+
+- name: Refuse a name whose data was set aside
+  ansible.builtin.assert:
+    that: reused | length == 0
+    fail_msg: >-
+      Site {{ reused | join(', ') }} was removed from {{ inventory_hostname }}; its data is
+      set aside under {{ bloomery_data_root }}/removed/. Purge it first
+      (make purge-site TARGET={{ bloomery_env }} SITE={{ reused | first | default('<name>') }} CONFIRM=yes)
+      or choose another name.
+    quiet: true
+  vars:
+    removed_names: >-
+      {{ sites_orphans_removed.files | default([]) | map(attribute='path') | map('basename')
+         | map('regex_replace', '-[0-9]{8}-[0-9]{6}$', '') | unique }}
+    reused: >-
+      {{ bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present')
+         | map(attribute='key') | select('in', removed_names) | select('in', bloomery_sites_selected) | list }}
+
+- name: Warn when the sites need more memory than the server has
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: the sites of {{ inventory_hostname }} are given {{ total }} MB of memory,
+      more than 80% of its {{ ansible_facts.memtotal_mb }} MB.
+  vars:
+    total: >-
+      {{ bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present')
+         | map(attribute='value.memory_mb') | map('int') | sum }}
+  when: (total | int) > (ansible_facts.memtotal_mb | int) * 0.8

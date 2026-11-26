@@ -1,0 +1,15 @@
+# Two sites, on two hosts of one environment, claim the same domain.
+all:
+  hosts:
+    one:
+      bloomery_env: local
+      sites:
+        acme:
+          domains: [www.acme.example, acme.example]
+          src: site
+    two:
+      bloomery_env: local
+      sites:
+        acme-copy:
+          domains: [acme.example]
+          src: site

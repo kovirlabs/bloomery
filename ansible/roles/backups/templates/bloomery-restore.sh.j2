@@ -1,0 +1,81 @@
+#!/bin/bash
+# Managed by Bloomery (backups role).
+#
+# Restore one site's database and media from restic, then rebuild every
+# page.
+#   bloomery-restore --site NAME                  the latest snapshot of NAME
+#   bloomery-restore --site NAME --from OTHER     the latest snapshot of OTHER
+#   bloomery-restore --site NAME --snapshot ID    that snapshot (of --from)
+#   bloomery-restore --site NAME --db-only        the database only
+# This REPLACES the site's database (and media). The dump is loaded into a
+# scratch database first and swapped in only once that worked, so a
+# missing or broken snapshot leaves the site as it was. The site is down
+# from the swap until its pages are rebuilt; other sites are not touched.
+set -euo pipefail
+. /etc/bloomery/backup.env
+
+CONFIG='{{ bloomery_root }}/sites'
+DATA='{{ bloomery_data_root }}/sites'
+SITE=""
+FROM=""
+SNAPSHOT=""
+DB_ONLY=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --site) SITE="$2"; shift 2 ;;
+    --from) FROM="$2"; shift 2 ;;
+    --snapshot) SNAPSHOT="$2"; shift 2 ;;
+    --db-only) DB_ONLY=1; shift ;;
+    *) echo "usage: bloomery-restore --site NAME [--from NAME] [--snapshot ID] [--db-only]" >&2; exit 2 ;;
+    esac
+done
+[ -n "$SITE" ] || { echo "usage: bloomery-restore --site NAME [--from NAME] [--snapshot ID] [--db-only]" >&2; exit 2; }
+FROM="${FROM:-$SITE}"
+[ -f "$CONFIG/$SITE/compose.yml" ] || { echo "restore: no site $SITE on this server" >&2; exit 1; }
+MEDIA="$DATA/$SITE/media"
+
+compose() { docker compose --project-directory "$CONFIG/$SITE" "$@"; }
+
+# The snapshot: the newest of site FROM, or the one asked for, which must
+# belong to FROM.
+snap=$(restic snapshots --json --tag "site=$FROM" ${SNAPSHOT:+"$SNAPSHOT"} 2>/dev/null \
+    | python3 -c 'import json, sys
+s = sorted(json.load(sys.stdin) or [], key=lambda x: x["time"])
+print(s[-1]["id"] if s else "")') || snap=""
+if [ -z "$snap" ]; then
+    echo "restore: no snapshot of site $FROM${SNAPSHOT:+ with ID $SNAPSHOT}; $SITE is unchanged" >&2
+    exit 1
+fi
+echo "restore: $SITE from snapshot ${snap:0:8} of site $FROM"
+
+echo "restore: loading the database into a scratch database"
+compose up -d --wait --no-deps postgres
+compose exec -T postgres dropdb -U wrought --force --if-exists wrought_restoring
+compose exec -T postgres createdb -U wrought wrought_restoring
+restic dump --quiet "$snap" /dump/wrought.dump \
+    | compose exec -T postgres pg_restore -U wrought --no-owner --exit-on-error -d wrought_restoring
+
+# From here the site is down; whatever happens, start it again.
+trap 'echo "restore: failed; starting $SITE again" >&2; compose up -d --no-deps wrought' ERR
+echo "restore: stopping the engine and swapping the database"
+compose stop wrought
+compose exec -T postgres psql -U wrought -d postgres -v ON_ERROR_STOP=1 -q \
+    -c "drop database if exists wrought_before_restore with (force)" \
+    -c "alter database wrought rename to wrought_before_restore" \
+    -c "alter database wrought_restoring rename to wrought"
+
+if [ "$DB_ONLY" = 0 ]; then
+    echo "restore: restoring media"
+    tmp=$(mktemp -d '{{ bloomery_data_root }}/backups/restore.XXXXXX')
+    trap 'rm -rf "$tmp"' EXIT
+    restic restore --quiet "$snap" --target "$tmp" --include /media
+    mkdir -p "$tmp/media"
+    rsync -a --delete "$tmp/media/" "$MEDIA/"
+fi
+
+echo "restore: migrating and rebuilding every page"
+compose run --rm --no-deps -e WROUGHT_FORCE_BUILD=1 prepare
+compose up -d --wait --no-deps wrought
+trap - ERR
+compose exec -T postgres dropdb -U wrought --if-exists wrought_before_restore
+echo "restore: done"

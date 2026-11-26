@@ -1,0 +1,16 @@
+docker_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+# Bounded logs, and containers that keep running while the daemon restarts
+# (an unattended Docker upgrade does not take the site down).
+docker_daemon_config:
+  log-driver: json-file
+  log-opts:
+    max-size: 10m
+    max-file: "5"
+  live-restore: true
+  # Two networks per site: Docker's default pools run out at about 15 sites.
+  # A /27 each (30 addresses) from a private /16 gives room for thousands.
+  default-address-pools:
+    - base: 10.200.0.0/16
+      size: 27

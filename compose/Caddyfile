@@ -1,0 +1,69 @@
+# The edge's Caddyfile, the same file on every target. Each site has a
+# file of its own in sites/ (written by the `site` Ansible role, or
+# compose/local/local.caddy for `make up`):
+#
+#   www.example.org {
+#   	tls internal                  # or an email address for ACME
+#   	import wrought_site /srv/www/<name>/public site-<name>:4400
+#   }
+#   example.org {                   # every extra domain
+#   	tls internal
+#   	redir https://www.example.org{uri} permanent
+#   }
+#
+# The request flow is Wrought's (its deploy/Caddyfile.publish): serve the
+# published file if there is one, otherwise pass the request to the engine,
+# which renders a missing publish page or a `request` page, or answers 404.
+{
+	# The admin API listens inside the container only (health check and
+	# `caddy reload`); it is not published.
+	admin 127.0.0.1:2019
+}
+
+# One site. {args[0]}: the folder of published files inside this
+# container. {args[1]}: the site's engine (`site-<name>:4400`).
+(wrought_site) {
+	root * {args[0]}
+	encode zstd gzip
+
+	# Dotfiles (.engine-manifest.json, temp files of atomic writes) are never
+	# served. A `handle` of its own: `handle` blocks run before `respond` in
+	# Caddy's directive order, and the first matching one wins.
+	@hidden path /.* */.*
+	handle @hidden {
+		respond 404
+	}
+
+	# Vendored assets carry their version in the file name.
+	header /_engine/tagbrush-* Cache-Control "public, max-age=31536000, immutable"
+	header /_engine/tagaction-* Cache-Control "public, max-age=31536000, immutable"
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Accounts and forms: the admin and sign-in pages, every POST, and, by
+	# the render dial's rule, signed-in visitors and URLs with a query string
+	# go to the engine even when a file exists. So do uploads under /media/.
+	@engine expression `{http.request.uri.query} != "" || ({http.request.method} != "GET" && {http.request.method} != "HEAD") || {http.request.cookie.__Host-wrought_session} != "" || path('/admin', '/admin/*', '/account', '/account/*', '/api/*', '/preview/*', '/media/*', '/_engine/ui/*')`
+	handle @engine {
+		reverse_proxy {args[1]}
+	}
+
+	@published file {
+		try_files {path} {path}/index.html {path}index.html
+	}
+	handle @published {
+		header Cache-Control "no-cache"
+		file_server
+	}
+
+	# A miss: let the engine render it (publish routes) or answer 404.
+	handle {
+		reverse_proxy {args[1]}
+	}
+}
+
+import sites/*.caddy

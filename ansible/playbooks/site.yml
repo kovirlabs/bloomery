@@ -1,0 +1,61 @@
+# Configure any target: cloud VM, bare metal or the local Docker host. The
+# inventory is the only thing that differs.
+#   make configure TARGET=<env>              the server and every site
+#   make configure TARGET=<env> SITE=<name>  one site only
+- name: Check the inventory and the secrets
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Check the sites
+      ansible.builtin.import_tasks: ../tasks/sites-validate.yml
+      tags: [validate, always]
+
+    - name: Load secrets
+      ansible.builtin.import_tasks: ../tasks/secrets.yml
+      tags: [validate, always]
+
+- name: Configure a Bloomery server
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Gather facts
+      ansible.builtin.setup:
+
+    - name: Read the image `make image` built
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../../build/image.yml"
+
+    - name: Compare the server with the inventory
+      ansible.builtin.import_tasks: ../tasks/sites-orphans.yml
+
+    - name: The machine, the firewall, Docker and the edge
+      when: site_only | length == 0
+      block:
+        - name: Base system
+          ansible.builtin.include_role:
+            name: common
+          when: manage_host | bool
+
+        - name: Hardening
+          ansible.builtin.include_role:
+            name: hardening
+          when: manage_host | bool
+
+        - name: Docker
+          ansible.builtin.include_role:
+            name: docker
+          when: manage_host | bool and runtime == "container"
+
+        - name: The edge (shared Caddy)
+          ansible.builtin.include_role:
+            name: edge
+
+    - name: The sites
+      ansible.builtin.include_tasks: ../tasks/sites-apply.yml
+
+    - name: Backups
+      ansible.builtin.include_role:
+        name: backups
+      when: site_only | length == 0 and backups_enabled | bool

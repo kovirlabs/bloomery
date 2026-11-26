@@ -1,0 +1,23 @@
+# Take a backup now (the nightly timer runs the same script).
+#   make backup TARGET=<env>               every site
+#   make backup TARGET=<env> SITE=<name>   one site
+- name: Back up sites
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Check the sites
+      ansible.builtin.import_tasks: ../tasks/sites-validate.yml
+
+    - name: Run the backup with its restore check
+      ansible.builtin.command: >-
+        /usr/local/sbin/bloomery-backup --tag manual
+        {{ ('--site ' ~ site_only) if site_only | length > 0 else '' }}
+      register: backup_run
+      changed_when: true
+      when: site_only | length == 0 or site_only in bloomery_sites
+
+    - name: Show the result
+      ansible.builtin.debug:
+        msg: "{{ backup_run.stdout_lines }}"
+      when: backup_run is not skipped

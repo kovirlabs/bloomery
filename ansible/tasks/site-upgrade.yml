@@ -1,0 +1,85 @@
+# Upgrade one site (upgrade_site_name), rolling back on failure.
+- name: Read the image that runs now, site {{ upgrade_site_name }} # noqa: command-instead-of-module
+  ansible.builtin.command: sed -n 's/^WROUGHT_IMAGE=//p' {{ bloomery_root }}/sites/{{ upgrade_site_name }}/.env
+  register: upgrade_from
+  changed_when: false
+
+- name: Look for the new image on the host, site {{ upgrade_site_name }}
+  ansible.builtin.command: docker image inspect --format {% raw %}'{{.Id}}'{% endraw %} {{ upgrade_want }}
+  vars:
+    upgrade_want: "{{ wrought_image_tag if upgrade_site.image == 'current' else upgrade_site.image }}"
+    upgrade_site: "{{ bloomery_sites[upgrade_site_name] }}"
+  register: upgrade_to
+  changed_when: false
+  failed_when: false
+
+- name: Nothing to upgrade for site {{ upgrade_site_name }}
+  ansible.builtin.debug:
+    msg: "Site {{ upgrade_site_name }}: nothing to upgrade, it runs {{ upgrade_from.stdout | trim | truncate(19, True, '') }} already."
+  when: upgrade_to.rc == 0 and upgrade_to.stdout | trim == upgrade_from.stdout | trim
+
+- name: Upgrade site {{ upgrade_site_name }}
+  when: not (upgrade_to.rc == 0 and upgrade_to.stdout | trim == upgrade_from.stdout | trim)
+  block:
+    - name: Take a backup before the upgrade
+      ansible.builtin.command: /usr/local/sbin/bloomery-backup --site {{ upgrade_site_name }} --tag pre-upgrade
+      changed_when: true
+      when: backups_enabled | bool
+
+    - name: Upgrade, or roll back
+      block:
+        - name: New image, migrations, restart
+          ansible.builtin.include_role:
+            name: site
+          vars:
+            site_name: "{{ upgrade_site_name }}"
+            site_config: "{{ bloomery_sites[upgrade_site_name] }}"
+            site_upgrade: true
+            site_start_timeout: 120
+
+        - name: Report
+          ansible.builtin.debug:
+            msg: >-
+              Upgraded site {{ upgrade_site_name }} from {{ upgrade_from.stdout | trim | truncate(19, True, '') }}
+              to {{ site_image_id | truncate(19, True, '') }}.
+      rescue:
+        - name: Show what the new version logged
+          ansible.builtin.command: docker compose logs --tail 40 prepare wrought
+          args:
+            chdir: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}"
+          register: upgrade_logs
+          changed_when: false
+          failed_when: false
+
+        - name: Logs of the failed upgrade
+          ansible.builtin.debug:
+            msg: "{{ upgrade_logs.stdout_lines | default([]) }}"
+
+        - name: Stop the failed version
+          ansible.builtin.command: docker compose stop wrought
+          args:
+            chdir: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}"
+          changed_when: true
+
+        - name: Put the previous image back in the env file
+          ansible.builtin.lineinfile:
+            path: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}/.env"
+            regexp: "^WROUGHT_IMAGE="
+            line: "WROUGHT_IMAGE={{ upgrade_from.stdout | trim }}"
+
+        - name: Restore the database from the pre-upgrade backup
+          ansible.builtin.command: /usr/local/sbin/bloomery-restore --site {{ upgrade_site_name }} --db-only
+          changed_when: true
+          when: backups_enabled | bool
+
+        - name: Start the previous version
+          ansible.builtin.command: docker compose up -d --wait --no-deps wrought
+          args:
+            chdir: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}"
+          changed_when: true
+
+        - name: The upgrade failed and was rolled back
+          ansible.builtin.fail:
+            msg: >-
+              Upgrade of site {{ upgrade_site_name }} failed; it is back on
+              {{ upgrade_from.stdout | trim | truncate(19, True, '') }}. See the logs above.

@@ -1,0 +1,99 @@
+# SSH without passwords or root passwords, an nftables firewall, fail2ban
+# and audit logging.
+- name: Install hardening packages
+  ansible.builtin.apt:
+    name: [openssh-server, nftables, fail2ban, python3-systemd]
+    state: present
+
+# Refuse to lock the door on ourselves: key logins only make sense when a
+# key is already there for the account Ansible uses.
+- name: Read the connecting account's authorized keys
+  ansible.builtin.command: "sh -c 'cat ~{{ ansible_user | default(ansible_facts.user_id) }}/.ssh/authorized_keys'"
+  register: hardening_keys
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: Require an SSH key before passwords are switched off
+  ansible.builtin.assert:
+    that: hardening_keys.stdout | trim | length > 0
+    fail_msg: >-
+      {{ ansible_user | default(ansible_facts.user_id) }} has no authorized SSH
+      key on this host; add one before running the hardening role.
+    quiet: true
+
+- name: Harden sshd
+  ansible.builtin.template:
+    src: sshd.conf.j2
+    dest: /etc/ssh/sshd_config.d/10-bloomery.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: sshd -t -f %s
+  notify: Restart ssh
+
+- name: Write the firewall rules
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: nft -c -f %s
+  notify: Reload nftables
+
+- name: Enable the firewall
+  ansible.builtin.systemd_service:
+    name: nftables
+    enabled: true
+    state: started
+
+- name: Configure fail2ban for SSH
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.d/bloomery.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart fail2ban
+
+- name: Enable fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    enabled: true
+    state: started
+
+- name: Audit logging
+  when: hardening_auditd | bool
+  block:
+    - name: Install auditd
+      ansible.builtin.apt:
+        name: auditd
+        state: present
+
+    - name: Write audit rules
+      ansible.builtin.copy:
+        dest: /etc/audit/rules.d/bloomery.rules
+        content: |
+          # Changes to accounts, sudo rights, SSH and the Bloomery config.
+          -w /etc/passwd -p wa -k identity
+          -w /etc/group -p wa -k identity
+          -w /etc/shadow -p wa -k identity
+          -w /etc/sudoers -p wa -k sudo
+          -w /etc/sudoers.d/ -p wa -k sudo
+          -w /etc/ssh/sshd_config -p wa -k sshd
+          -w /etc/ssh/sshd_config.d/ -p wa -k sshd
+          -w {{ bloomery_root }}/ -p wa -k bloomery
+        owner: root
+        group: root
+        mode: "0640"
+      notify: Load audit rules
+
+    - name: Enable auditd
+      ansible.builtin.systemd_service:
+        name: auditd
+        enabled: true
+        state: started
+
+- name: Apply firewall and SSH changes now
+  ansible.builtin.meta: flush_handlers

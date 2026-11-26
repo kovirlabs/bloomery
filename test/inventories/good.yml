@@ -1,0 +1,14 @@
+# Two valid sites; the `local` environment needs no secrets files.
+all:
+  hosts:
+    server:
+      bloomery_env: local
+      sites:
+        acme:
+          domains: [www.acme.example, acme.example]
+          src: site
+        harbour:
+          domains: [harbour.example]
+          src: site
+          memory_mb: 1024
+          state: absent

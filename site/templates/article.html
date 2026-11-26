@@ -1,0 +1,28 @@
+{#- One article. Reads i:article:<id> (the page itself), through get_item
+    i:author:<id> (renaming the author rewrites their articles), through
+    media() i:media:<id> (a new description rewrites the page), and c:article
+    for the related articles. -#}
+{% extends "base.html" %}
+{% block main %}
+<article>
+{{ component("breadcrumbs") }}
+<h1>{{ page.title }}</h1>
+{% set cover = media(page.cover) if media is defined else none %}
+{% if cover %}{{ component("image", image=cover, sizes="(min-width: 60rem) 56rem, 100vw", loading="eager") }}{% endif %}
+{% set by = get_item("author", page.author) %}
+<p><small>
+{% if page.date %}<time datetime="{{ page.date }}">{{ page.date | date }}</time>{% endif %}
+{% if by %} · by {% if by.url %}<a href="{{ by.url }}">{{ by.name }}</a>{% else %}{{ by.name }}{% endif %}{% endif %}
+</small></p>
+{{ page.body }}
+{% for b in page.sections %}
+{{ render_block(b) }}
+{% endfor %}
+{% if page.topics %}
+<p>Topics:
+{% for t in page.topics %}<a href="{{ t.url }}">{{ t.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+</p>
+{% endif %}
+</article>
+{{ component("related_items", heading="More on these topics") }}
+{% endblock %}

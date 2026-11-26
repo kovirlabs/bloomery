@@ -1,0 +1,8 @@
+# Installed into ansible/collections by `make collections`.
+collections:
+  - name: community.docker
+    version: ">=4.0.0"
+  - name: community.sops
+    version: ">=2.0.0"
+  - name: community.general
+  - name: ansible.posix

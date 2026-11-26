@@ -1,0 +1,11 @@
+# Managed by Bloomery (backups role).
+[Unit]
+Description=Back up every Bloomery site (database and media)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/bloomery-backup
+Nice=10
+IOSchedulingClass=idle

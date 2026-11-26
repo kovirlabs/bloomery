@@ -1,0 +1,10 @@
+# Less memory than Postgres and the engine need.
+all:
+  hosts:
+    server:
+      bloomery_env: local
+      sites:
+        tiny:
+          domains: [tiny.example]
+          src: site
+          memory_mb: 256

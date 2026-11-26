@@ -1,0 +1,11 @@
+# Managed by Bloomery (backups role).
+[Unit]
+Description=Nightly backup of every Bloomery site
+
+[Timer]
+OnCalendar=*-*-* {{ backup_time }}:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

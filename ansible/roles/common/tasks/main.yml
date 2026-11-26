@@ -1,0 +1,87 @@
+# Timezone, packages, admin users, unattended security updates and the
+# data disk. Debian and Ubuntu.
+- name: Check the distribution
+  ansible.builtin.assert:
+    that: ansible_facts.os_family == "Debian"
+    fail_msg: "Bloomery configures Debian and Ubuntu hosts; this is {{ ansible_facts.distribution }}."
+    quiet: true
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+      - rsync
+      - sudo
+      - tzdata
+      - unattended-upgrades
+      - apt-listchanges
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set the timezone
+  community.general.timezone:
+    name: "{{ timezone }}"
+
+- name: Turn on unattended security updates
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Create admin users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    shell: /bin/bash
+    groups: sudo
+    append: true
+  loop: "{{ admin_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install admin SSH keys
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.keys | join('\n') }}"
+    exclusive: true
+  loop: "{{ admin_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Let admin users use sudo without a password
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-bloomery-admins
+    content: |
+      {% for u in admin_users %}
+      {{ u.name }} ALL=(ALL) NOPASSWD:ALL
+      {% endfor %}
+    owner: root
+    group: root
+    mode: "0440"
+    validate: visudo -cf %s
+  when: admin_users | length > 0
+
+# The data disk: formatted once (never reformatted: `force` is off), then
+# mounted where the database, published HTML and media live.
+- name: Data disk
+  when: data_device | length > 0
+  block:
+    - name: Make a filesystem on the data disk if it has none
+      community.general.filesystem:
+        dev: "{{ data_device }}"
+        fstype: ext4
+        force: false
+
+    - name: Mount the data disk
+      ansible.posix.mount:
+        path: "{{ bloomery_data_root }}"
+        src: "{{ data_device }}"
+        fstype: ext4
+        opts: defaults,nofail,discard
+        state: mounted

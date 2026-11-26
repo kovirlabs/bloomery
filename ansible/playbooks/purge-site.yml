@@ -1,0 +1,68 @@
+# Delete for good what a removed site left: its set-aside data
+# (removed/<name>-*) and its snapshots in the restic repository. Refused
+# while the site is `present` in the inventory.
+#   make purge-site TARGET=<env> SITE=<name> CONFIRM=yes
+- name: Purge a removed site
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    purge_site: ""
+  tasks:
+    - name: Check the sites
+      ansible.builtin.import_tasks: ../tasks/sites-validate.yml
+
+    - name: Require a site name
+      ansible.builtin.assert:
+        that: purge_site is match('^[a-z][a-z0-9-]{1,30}$')
+        fail_msg: "Name a site: make purge-site TARGET={{ bloomery_env }} SITE=<name> CONFIRM=yes."
+        quiet: true
+
+    - name: Refuse a site that is present
+      ansible.builtin.assert:
+        that: purge_site not in present_sites
+        fail_msg: "Site {{ purge_site }} is present in the inventory; set `state: absent` and configure first."
+        quiet: true
+      vars:
+        present_sites: >-
+          {{ ansible_play_hosts_all | map('extract', hostvars, 'bloomery_sites') | map('dict2items') | flatten
+             | selectattr('value.state', 'equalto', 'present') | map(attribute='key') | list }}
+
+    - name: Require confirmation
+      ansible.builtin.assert:
+        that: confirm_purge | default(false) | bool
+        fail_msg: >-
+          This deletes the set-aside data and every backup of site {{ purge_site }} on
+          {{ inventory_hostname }}, for good. Run with CONFIRM=yes.
+        quiet: true
+
+    - name: Find the set-aside data
+      ansible.builtin.find:
+        paths: "{{ bloomery_data_root }}/removed"
+        patterns: "{{ purge_site }}-[0-9]*"
+        file_type: directory
+      register: purge_found
+
+    - name: Delete the set-aside data
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ purge_found.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
+    - name: Delete the site's snapshots
+      ansible.builtin.shell: |
+        set -euo pipefail
+        . /etc/bloomery/backup.env
+        ids=$(restic snapshots --json --tag "site={{ purge_site }}" \
+          | python3 -c 'import json, sys; print(" ".join(s["id"] for s in json.load(sys.stdin) or []))')
+        if [ -n "$ids" ]; then
+          restic forget --quiet --prune $ids
+          echo "forgot $(wc -w <<<"$ids") snapshot(s)"
+        fi
+      args:
+        executable: /bin/bash
+        removes: /etc/bloomery/backup.env
+      register: purge_snapshots
+      changed_when: purge_snapshots.stdout | length > 0

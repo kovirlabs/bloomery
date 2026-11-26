@@ -1,0 +1,125 @@
+# Defaults shared by every target. An inventory overrides them per host;
+# cloud, bare metal and local differ only in those overrides.
+#
+# (Reached through playbooks/group_vars, a link to this folder, so host
+# variables in any inventory take precedence over these.)
+
+# Which environment this is: picks the secrets folder (secrets/<env>/).
+# `make ... TARGET=<env>` passes it.
+bloomery_env: local
+
+# How services run. `container` (Docker Compose) is implemented; `native`
+# (systemd units) is planned.
+runtime: container
+
+# Whether Ansible may configure the machine itself (packages, users, SSH,
+# firewall, Docker). False for the `local` target: your own workstation.
+manage_host: true
+
+# --- The sites ------------------------------------------------------------
+# The sites of this server, keyed by name. A name is lower-case letters,
+# digits and hyphens (2-31 characters, starting with a letter), is unique
+# across the environment and never changes: it names the site's folders,
+# Compose project, secrets file and backups.
+#
+#   sites:
+#     acme:
+#       domains: [www.acme.example, acme.example]   # the first is canonical
+#       src: ~/sites/acme                            # on this machine
+#     harbour:
+#       domains: [harbour.example]
+#       src: ~/sites/harbour
+#       memory_mb: 1536
+#       image: "wrought:aafdca73abd8"
+#
+# Every setting not given comes from site_defaults below.
+sites: {}
+
+site_defaults:
+  # `internal`: Caddy's own certificate. Or an email address: a public
+  # certificate by ACME (needs ports 80/443 reachable at every domain).
+  tls: "{{ tls_mode }}"
+  # `[site] output` in the site's site.toml: the folder Caddy serves.
+  output: public
+  # `current`: the image of the last `make image`, taken when the site is
+  # first deployed and on `make upgrade`. Or a pinned tag
+  # (`wrought:aafdca73abd8`), loaded from build/ if the server lacks it.
+  image: current
+  # Memory for the whole site, split between Postgres (60%) and the
+  # engine (40%), each at least 256 MB. 512 is the minimum.
+  memory_mb: 768
+  # CPU share, applied to the engine and to Postgres each.
+  cpus: 1.0
+  # Separation mode. Only `stack` (own engine, own Postgres, own networks)
+  # is implemented.
+  mode: stack
+  # `present`, or `absent`: stop the site, take a last backup and set its
+  # data aside under removed/ (`make purge-site` deletes it).
+  state: present
+  # Include the site in the nightly backups.
+  backups: true
+
+# The server's default for each site's `tls`.
+tls_mode: internal
+# Probed through the edge after a deploy or an upgrade; the engine has no
+# /healthz yet.
+site_health_path: /
+# Outgoing mail when a site's secrets file has none, e.g.
+# smtps://user:password@host:465 (keep it in secrets).
+smtp_url: ""
+
+# --- Images ---------------------------------------------------------------
+# `make image` writes build/image.yml (wrought_image_tag and
+# wrought_image_archive); an archive is copied to the host and loaded when
+# the host lacks the image.
+postgres_image: postgres:17.12
+caddy_image: caddy:2.11.8-alpine
+
+# --- Where things live on the host ---------------------------------------
+# Config: edge/ (Caddy) and sites/<name>/ (Compose file, env file, source).
+bloomery_root: /opt/bloomery
+# Data: www/<name> (working copies), sites/<name>/ (database, media, dump),
+# edge/caddy (certificates), backups/, removed/. On cloud hosts this is the
+# separate data disk, which survives a rebuild of the VM. Empty (the local
+# target only): named Docker volumes, and a single site named `local`.
+bloomery_data_root: /srv/bloomery
+# The data disk to format and mount at bloomery_data_root (the inventory
+# module sets it on cloud hosts). Empty: use the root filesystem.
+data_device: ""
+# uid/gid of the `wrought` user inside the image.
+wrought_uid: 10001
+
+# --- The machine (manage_host only) --------------------------------------
+timezone: Etc/UTC
+# Admin accounts: [{ name: ada, keys: ["ssh-ed25519 AAAA..."] }]. Each gets
+# sudo. Empty: only the account Ansible connects with.
+admin_users: []
+ssh_port: 22
+# Who may reach SSH at the host firewall. The cloud firewall narrows it
+# further (allowed_admin_cidrs in OpenTofu).
+ssh_allowed_cidrs: ["0.0.0.0/0", "::/0"]
+
+# --- Backups -------------------------------------------------------------
+backups_enabled: true
+# A restic repository, one per server: a path on the host, or s3:..., gs:...,
+# b2:... Credentials for a remote one go in `secret_restic_env` in
+# secrets/<env>/_shared.sops.yml.
+restic_repository: "{{ bloomery_data_root }}/backups/restic"
+restic_env: {}
+backup_time: "02:30"
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 6
+
+# --- The edge --------------------------------------------------------------
+# Where Caddy listens on the host.
+http_bind: "0.0.0.0:80"
+https_bind: "0.0.0.0:443"
+# Attaches Caddy to every site network and reloads it. Installed on servers
+# by the edge role; the local target (not ours to install into) runs it from
+# this checkout.
+bloomery_edge_attach: "{{ '/usr/local/sbin/bloomery-edge-attach' if manage_host | bool else ((playbook_dir ~ '/../../scripts/edge-attach.sh') | realpath) }}"
+
+# --- Set by `make` -----------------------------------------------------------
+# `make ... SITE=<name>`: act on this site only.
+site_only: ""

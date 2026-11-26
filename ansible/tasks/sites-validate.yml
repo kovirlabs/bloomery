@@ -1,0 +1,171 @@
+# The sites of the inventory, checked before anything on a server changes.
+# Runs on this machine with what the inventory says; it does not connect to
+# the hosts. Sets, per host:
+#   bloomery_sites           name -> the site with site_defaults merged in,
+#                            plus postgres_memory_mb, engine_memory_mb,
+#                            canonical_domain and src_path
+#   bloomery_sites_selected  the names to act on, in name order: every
+#                            site, or only `site_only` (make ... SITE=x)
+- name: Work out each site's settings
+  ansible.builtin.set_fact:
+    bloomery_sites: >-
+      {{ bloomery_sites | default({}) | combine({item.key: merged | combine({
+           'postgres_memory_mb': pg_mb | int,
+           'engine_memory_mb': [256, (merged.memory_mb | int) - (pg_mb | int)] | max,
+           'canonical_domain': (doms | first | default('')) if doms is not string else '',
+           'src_path': src if src is abs or src | length == 0 else (playbook_dir ~ '/../../' ~ src),
+         })}) }}
+  vars:
+    merged: "{{ site_defaults | combine(item.value | default({}, true)) }}"
+    pg_mb: "{{ [256, ((merged.memory_mb | int) * 0.6) | round(0, 'floor') | int] | max }}"
+    src: "{{ (merged.src | default('', true) | string | expanduser) }}"
+    doms: "{{ merged.get('domains') or [] }}"
+  loop: "{{ (sites | default({}, true)) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Note the sites of hosts that have none
+  ansible.builtin.set_fact:
+    bloomery_sites: {}
+  when: bloomery_sites is not defined
+
+- name: Check the site names
+  ansible.builtin.assert:
+    that: item.key is match('^[a-z][a-z0-9-]{1,30}$')
+    fail_msg: "The site name `{{ item.key }}` is not valid: use 2-31 lower-case letters, digits and hyphens, starting with a letter."
+    quiet: true
+  loop: "{{ bloomery_sites | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Check that each site has domains
+  ansible.builtin.assert:
+    that: doms is sequence and doms is not string and doms | length > 0
+    fail_msg: "Site `{{ item.key }}` needs `domains`: a list of host names, the canonical one first."
+    quiet: true
+  vars:
+    doms: "{{ item.value.get('domains') or [] }}"
+  loop: "{{ bloomery_sites | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Check that each site has a source
+  ansible.builtin.assert:
+    that: item.value.src_path | length > 0
+    fail_msg: "Site `{{ item.key }}` needs `src`: the folder of its site source on this machine."
+    quiet: true
+  loop: "{{ bloomery_sites | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Check each site's memory
+  ansible.builtin.assert:
+    that: item.value.memory_mb | int >= 512
+    fail_msg: "Site `{{ item.key }}` has memory_mb {{ item.value.memory_mb }}; the minimum is 512 (Postgres and the engine need 256 MB each)."
+    quiet: true
+  loop: "{{ bloomery_sites | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Check each site's mode
+  ansible.builtin.assert:
+    that: item.value.mode == 'stack'
+    fail_msg: "Site `{{ item.key }}` has mode `{{ item.value.mode }}`; only `stack` is implemented."
+    quiet: true
+  loop: "{{ bloomery_sites | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Check each site's state
+  ansible.builtin.assert:
+    that: item.value.state in ['present', 'absent']
+    fail_msg: "Site `{{ item.key }}` has state `{{ item.value.state }}`; use `present` or `absent`."
+    quiet: true
+  loop: "{{ bloomery_sites | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# Without a data root (the local target) the sites live in named volumes and
+# the edge can mount the working copy of one site only.
+- name: Without a data root, allow one site named `local`
+  ansible.builtin.assert:
+    that: bloomery_sites.keys() | list in [[], ['local']]
+    fail_msg: >-
+      bloomery_data_root is empty, so this host keeps its data in Docker volumes
+      and can run a single site named `local`; it lists {{ bloomery_sites.keys() | list | join(', ') }}.
+    quiet: true
+  when: bloomery_data_root | length == 0
+
+- name: Check that the site sources exist
+  ansible.builtin.stat:
+    path: "{{ item.value.src_path }}/site.toml"
+  delegate_to: localhost
+  become: false
+  register: bloomery_src_check
+  loop: "{{ bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present') }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Require a site.toml in each site source
+  ansible.builtin.assert:
+    that: item.stat.exists
+    fail_msg: "Site `{{ item.item.key }}`: no site.toml in its src, {{ item.item.value.src_path }}."
+    quiet: true
+  loop: "{{ bloomery_src_check.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
+# Names and domains are unique across the environment (every host of the
+# inventory), so secrets and backups can be keyed by the name alone.
+- name: Check that site names are unique across the environment
+  ansible.builtin.assert:
+    that: dup_names | length == 0
+    fail_msg: "The site name {{ dup_names | join(', ') }} is used on more than one host; site names are unique across the environment."
+    quiet: true
+  vars:
+    all_names: >-
+      {{ ansible_play_hosts_all | map('extract', hostvars, 'bloomery_sites') | map('dict2items')
+         | flatten | map(attribute='key') | list }}
+    dup_names: "{{ all_names | community.general.counter | dict2items | selectattr('value', 'gt', 1) | map(attribute='key') | list }}"
+  run_once: true
+
+- name: Check that no two sites claim the same domain
+  ansible.builtin.assert:
+    that: dup_domains | length == 0
+    fail_msg: "{{ dup_messages | from_json | join(' ') }}"
+    quiet: true
+  vars:
+    claims: "{{ claims_json | from_json }}"
+    claims_json: >-
+      {% set out = [] %}
+      {% for h in ansible_play_hosts_all %}
+      {% for name, s in hostvars[h].bloomery_sites.items() if s.state == 'present' %}
+      {% for d in ([] if (s.get('domains') or []) is string else (s.get('domains') or [])) | unique %}
+      {% set _ = out.append({'site': name, 'domain': d | lower}) %}
+      {% endfor %}
+      {% endfor %}
+      {% endfor %}
+      {{ out | to_json }}
+    dup_domains: "{{ claims | map(attribute='domain') | community.general.counter | dict2items | selectattr('value', 'gt', 1) | map(attribute='key') | list }}"
+    dup_messages: >-
+      {% set out = [] %}
+      {% for d in dup_domains %}
+      {% set who = claims | selectattr('domain', 'equalto', d) | map(attribute='site') | join(' and ') %}
+      {% set _ = out.append('Sites ' ~ who ~ ' claim the same domain, ' ~ d ~ '.') %}
+      {% endfor %}
+      {{ out | to_json }}
+  run_once: true
+
+- name: Check the site asked for
+  ansible.builtin.assert:
+    that: site_only in (ansible_play_hosts_all | map('extract', hostvars, 'bloomery_sites') | map('list') | flatten)
+    fail_msg: "SITE={{ site_only }}: no site of that name in the inventory of `{{ bloomery_env }}`."
+    quiet: true
+  when: site_only | length > 0
+  run_once: true
+
+- name: Choose the sites to act on
+  ansible.builtin.set_fact:
+    bloomery_sites_selected: >-
+      {{ ([site_only] if site_only in bloomery_sites else []) if site_only | length > 0
+         else (bloomery_sites.keys() | sort) }}

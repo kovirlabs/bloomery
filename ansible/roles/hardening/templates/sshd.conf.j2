@@ -1,0 +1,14 @@
+# Managed by Bloomery (hardening role).
+Port {{ ssh_port }}
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+# Root may log in with a key only, never a password. Set admin_users and
+# connect as one of them to close root logins entirely.
+PermitRootLogin {{ 'no' if (admin_users | length > 0 and (ansible_user | default('root')) != 'root') else 'prohibit-password' }}
+PubkeyAuthentication yes
+X11Forwarding no
+MaxAuthTries 4
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2

@@ -1,0 +1,31 @@
+# Upgrade sites to their image (the image `make image` built last, for
+# `image: current`; the pinned tag otherwise), one site at a time in name
+# order, stopping at the first failure. Per site: back up, load the new
+# image, migrate, restart, check through the edge. If anything fails, go
+# back to the previous image and to the database as it was before the
+# upgrade (migrations are not reversible, so the old image needs its old
+# schema). Other sites are not touched.
+#   make image && make upgrade TARGET=<env> [SITE=<name>]
+- name: Check the inventory and the secrets
+  hosts: all
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Check the sites
+      ansible.builtin.import_tasks: ../tasks/sites-validate.yml
+
+    - name: Load secrets
+      ansible.builtin.import_tasks: ../tasks/secrets.yml
+
+- name: Upgrade sites
+  hosts: all
+  become: true
+  serial: 1
+  vars_files:
+    - "{{ playbook_dir }}/../../build/image.yml"
+  tasks:
+    - name: Upgrade each site, one at a time
+      ansible.builtin.include_tasks: ../tasks/site-upgrade.yml
+      loop: "{{ bloomery_sites_selected | select('in', bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present') | map(attribute='key')) }}"
+      loop_control:
+        loop_var: upgrade_site_name

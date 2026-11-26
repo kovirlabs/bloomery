@@ -1,0 +1,99 @@
+#!/bin/bash
+# Managed by Bloomery (backups role).
+#
+# Back up sites to the server's restic repository. Per site: a database
+# dump and the media folder as one snapshot tagged `site=<name>`, with
+# paths relative to the site (dump/wrought.dump, media/...), so a snapshot
+# can be restored into another site or server; then that site's retention
+# and a restore check (the dump is read back from the repository and loaded
+# into a scratch database).
+#   bloomery-backup                  every site listed in /etc/bloomery/backup-sites
+#   bloomery-backup --site NAME      one site (listed or not)
+#   bloomery-backup --tag TAG        add a tag (pre-upgrade, removed, manual)
+# A failing site does not stop the others; the exit status is non-zero if
+# any failed, and the last lines name them.
+set -uo pipefail
+. /etc/bloomery/backup.env
+
+CONFIG='{{ bloomery_root }}/sites'
+DATA='{{ bloomery_data_root }}/sites'
+ONLY=""
+TAGS=(--tag bloomery)
+while [ $# -gt 0 ]; do
+    case "$1" in
+    --site) ONLY="$2"; shift 2 ;;
+    --tag) TAGS+=(--tag "$2"); shift 2 ;;
+    *) echo "usage: bloomery-backup [--site NAME] [--tag TAG]" >&2; exit 2 ;;
+    esac
+done
+
+compose() { docker compose --project-directory "$CONFIG/$name" "$@"; }
+
+backup_site() {
+    [ -f "$CONFIG/$name/compose.yml" ] || { echo "backup: $name: no such site on this server" >&2; return 1; }
+    if [ -z "$(compose ps --quiet --status running postgres)" ]; then
+        echo "backup: $name: its database is not running" >&2
+        return 1
+    fi
+
+    echo "backup: $name: dumping the database"
+    compose exec -T postgres pg_dump -U wrought -Fc wrought > "$DATA/$name/dump/wrought.dump.tmp"
+    mv "$DATA/$name/dump/wrought.dump.tmp" "$DATA/$name/dump/wrought.dump"
+
+    echo "backup: $name: sending the dump and media to restic"
+    cd "$DATA/$name"
+    restic backup --quiet "${TAGS[@]}" --tag "site=$name" dump media
+
+    echo "backup: $name: applying retention"
+    restic forget --quiet --tag "site=$name" \
+        --keep-daily {{ backup_keep_daily }} \
+        --keep-weekly {{ backup_keep_weekly }} \
+        --keep-monthly {{ backup_keep_monthly }} \
+        --keep-tag pre-upgrade --keep-tag removed
+
+    # Restore check: read the dump back out of the repository (not the
+    # local copy) and load it into a scratch database of this site.
+    echo "backup: $name: restore check"
+    compose exec -T postgres dropdb -U wrought --if-exists wrought_restore_check
+    compose exec -T postgres createdb -U wrought wrought_restore_check
+    restic dump --quiet --tag "site=$name" latest /dump/wrought.dump \
+        | compose exec -T postgres pg_restore -U wrought --no-owner -d wrought_restore_check
+    tables=$(compose exec -T postgres psql -U wrought -d wrought_restore_check -Atc \
+        "select count(*) from information_schema.tables where table_schema = 'public'")
+    compose exec -T postgres dropdb -U wrought wrought_restore_check
+    if [ "${tables:-0}" -lt 1 ]; then
+        echo "backup: $name: RESTORE CHECK FAILED: the restored dump has no tables" >&2
+        return 1
+    fi
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$DATA/$name/dump/last-success"
+    echo "backup: $name: done, restore check passed ($tables tables)"
+}
+
+if [ -n "$ONLY" ]; then
+    names=("$ONLY")
+else
+    mapfile -t names < <(grep -v '^[[:space:]]*\(#\|$\)' /etc/bloomery/backup-sites)
+fi
+
+failed=()
+count=0
+for name in "${names[@]}"; do
+    count=$((count + 1))
+    # A subshell per site: `set -e` stops that site at its first error, not
+    # the whole run.
+    ( set -e; backup_site )
+    [ $? -eq 0 ] || failed+=("$name")
+done
+
+if [ -z "$ONLY" ]; then
+    echo "backup: pruning and checking the repository"
+    restic prune --quiet || failed+=("(prune)")
+    restic check --quiet || failed+=("(check)")
+fi
+
+if [ -n "${failed[*]:-}" ]; then
+    echo "backup: FAILED: ${failed[*]}" >&2
+    exit 1
+fi
+date -u +%Y-%m-%dT%H:%M:%SZ > '{{ bloomery_data_root }}/backups/last-success'
+echo "backup: all done ($count site(s))"

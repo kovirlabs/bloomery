@@ -1,0 +1,6 @@
+# The `local` site of `make up`: https://localhost with Caddy's own
+# certificate. The edge mounts that site's www volume at /srv/www.
+localhost {
+	tls internal
+	import wrought_site /srv/www/public site-local:4400
+}
