@@ -48,7 +48,7 @@ its data set aside.
 Not yet: the `shared-db` and `dedicated` modes, `runtime: native` (systemd
 units), managed databases and buckets (`gcp-extras`), bucket publishing
 (Wrought has no S3 target yet), the `monitoring` role, WAL archiving,
-Molecule and Forgejo CI.
+Molecule and CI.
 
 ## Local Docker
 

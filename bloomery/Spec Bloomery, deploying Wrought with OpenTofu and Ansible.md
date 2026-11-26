@@ -152,7 +152,6 @@ Rules:
 
 ## CI and environments
 
-- CI runs on the internal Forgejo with Forgejo Actions.
 - On every change: `tofu fmt` and `tofu validate`, `ansible-lint`, Molecule tests against a container, and `tofu plan` posted to the pull request.
 - Applying stays manual for production: someone approves the plan before `tofu apply` and `site.yml` run.
 - Environments: `local`, `staging` (smallest cloud size) and `prod`, each with its own state and inventory.

@@ -34,7 +34,7 @@ RUN apt-get update \
 COPY --from=build /usr/local/bin/engine /usr/local/bin/engine
 COPY --from=bloomery wrought-entrypoint.sh /usr/local/bin/wrought-entrypoint
 LABEL org.opencontainers.image.title="wrought" \
-      org.opencontainers.image.source="https://codeberg.org/kovirlabs/wrought" \
+      org.opencontainers.image.source="https://github.com/kovirlabs/wrought" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0" \
       io.bloomery.features="${FEATURES}"
 USER wrought
