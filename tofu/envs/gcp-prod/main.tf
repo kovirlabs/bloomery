@@ -19,11 +19,15 @@ terraform {
 
   # State in a GCS bucket; the bucket's name comes from backend.hcl
   # (`tofu init -backend-config=backend.hcl`).
+  # The prefix (where the state lives) and the environment name below keep
+  # their names from before the rename: a new prefix finds no state, and a
+  # new name replaces every resource, the data disk included
+  # (docs/rename-2026-11.md).
   backend "gcs" {
     prefix = "bloomery/gcp-prod"
   }
 
-  # Client-side state encryption: the state holds no secrets Bloomery put
+  # Client-side state encryption: the state holds no secrets Ingotyard put
   # there, but providers record everything they know, so it is encrypted
   # before it leaves this machine. The passphrase comes from
   # TF_VAR_state_passphrase; lose it and the state cannot be read.
@@ -53,6 +57,7 @@ provider "google" {
 module "host" {
   source = "../../modules/gcp-host"
 
+  # Kept from before the rename (see the backend above).
   name                = "wrought-prod"
   region              = var.region
   machine_size        = var.machine_size

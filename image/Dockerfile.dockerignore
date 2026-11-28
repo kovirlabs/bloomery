@@ -1,4 +1,4 @@
-# Applies to the Wrought repository (the build context).
+# Applies to the Hammerwright repository (the build context).
 target/
 .git/
 .remember/

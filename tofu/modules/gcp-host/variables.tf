@@ -40,6 +40,8 @@ variable "boot_disk_gb" {
 }
 
 variable "ssh_user" {
+  # Kept from before the rename: existing hosts have this account, and the
+  # generated inventory connects with it.
   description = "The account Ansible connects with; created from ssh_keys."
   type        = string
   default     = "bloomery"

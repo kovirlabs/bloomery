@@ -1,4 +1,4 @@
-# Trying Bloomery on Google Cloud
+# Trying Ingotyard on Google Cloud
 
 This walks through `gcp-staging` from an empty Google Cloud project to a
 server running a site with a real certificate, and back to nothing. You run every command
@@ -16,7 +16,7 @@ credit that covers this many times over.
 
 ## 1. Install the two tools
 
-Bloomery needs OpenTofu and the Google Cloud CLI on your machine. Both have
+Ingotyard needs OpenTofu and the Google Cloud CLI on your machine. Both have
 Debian/Ubuntu packages:
 
 - OpenTofu: <https://opentofu.org/docs/intro/install/deb/>
@@ -34,7 +34,7 @@ gcloud auth login                         # your browser opens
 gcloud auth application-default login     # credentials OpenTofu uses
 
 # A new project keeps the trial separate and easy to delete.
-PROJECT=bloomery-trial-$RANDOM            # project IDs are global; any free one
+PROJECT=ingotyard-trial-$RANDOM           # project IDs are global; any free one
 gcloud projects create $PROJECT
 gcloud config set project $PROJECT
 
@@ -51,12 +51,12 @@ OpenTofu keeps its state in a bucket, encrypted on your machine before it
 is uploaded.
 
 ```sh
-gcloud storage buckets create gs://$PROJECT-bloomery-state \
+gcloud storage buckets create gs://$PROJECT-ingotyard-state \
   --location=us-central1 --uniform-bucket-level-access --public-access-prevention
-gcloud storage buckets update gs://$PROJECT-bloomery-state --versioning
+gcloud storage buckets update gs://$PROJECT-ingotyard-state --versioning
 
 cd tofu/envs/gcp-staging
-echo "bucket = \"$PROJECT-bloomery-state\"" > backend.hcl
+echo "bucket = \"$PROJECT-ingotyard-state\"" > backend.hcl
 ```
 
 Choose the passphrase that encrypts the state and keep it somewhere safe
@@ -99,7 +99,7 @@ cd ../../..
 make age-key                                 # once: your key for the secrets files
 make secrets TARGET=gcp-staging              # ansible/secrets/gcp-staging/_shared.sops.yml (backup key)
 make secrets TARGET=gcp-staging SITE=main    # ansible/secrets/gcp-staging/main.sops.yml, one per site
-make image                                   # builds Wrought from ../wrought
+make image                                   # builds Hammerwright from ../hammerwright
 ```
 
 ## 6. Deploy
@@ -150,7 +150,7 @@ Things worth trying while it is up:
 make backup  TARGET=gcp-staging                         # dump + media to restic, with a restore check
 make restore TARGET=gcp-staging SITE=main CONFIRM=yes   # put the latest backup back
 make configure TARGET=gcp-staging                       # again: it should change nothing
-make image && make upgrade TARGET=gcp-staging           # after a change in ../wrought
+make image && make upgrade TARGET=gcp-staging           # after a change in ../hammerwright
 ```
 
 A second site is one more entry in `sites`, `make secrets ... SITE=<name>`,

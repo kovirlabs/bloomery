@@ -1,5 +1,5 @@
 #!/bin/bash
-# Managed by Bloomery (backups role).
+# Managed by Ingotyard (backups role).
 #
 # Back up sites to the server's restic repository. Per site: a database
 # dump and the media folder as one snapshot tagged `site=<name>`, with
@@ -15,8 +15,8 @@
 set -uo pipefail
 . /etc/bloomery/backup.env
 
-CONFIG='{{ bloomery_root }}/sites'
-DATA='{{ bloomery_data_root }}/sites'
+CONFIG='{{ ingotyard_root }}/sites'
+DATA='{{ ingotyard_data_root }}/sites'
 ONLY=""
 TAGS=(--tag bloomery)
 while [ $# -gt 0 ]; do
@@ -95,5 +95,5 @@ if [ -n "${failed[*]:-}" ]; then
     echo "backup: FAILED: ${failed[*]}" >&2
     exit 1
 fi
-date -u +%Y-%m-%dT%H:%M:%SZ > '{{ bloomery_data_root }}/backups/last-success'
+date -u +%Y-%m-%dT%H:%M:%SZ > '{{ ingotyard_data_root }}/backups/last-success'
 echo "backup: all done ($count site(s))"

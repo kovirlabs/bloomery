@@ -1,13 +1,13 @@
-# Bloomery roadmap
+# Ingotyard roadmap
 
-Where Bloomery is going after the first build (local Docker, bare metal,
+Where Ingotyard is going after the first build (local Docker, bare metal,
 Google Cloud; one site per server). Decisions recorded here were made with
 the project owner on 2026-11-26; anything marked *open* is not decided.
 
 ## The goal
 
-A hosting platform for Wrought, and only Wrought: an agency can run many
-Wrought sites and apps, safely separated, and manage them from a browser
+A hosting platform for Hammerwright, and only Hammerwright: an agency can run many
+Hammerwright sites and apps, safely separated, and manage them from a browser
 panel in the manner of cPanel or Plesk. An agent can operate the same
 stack through MCP. The panel can be switched off entirely for hardening.
 
@@ -15,8 +15,8 @@ stack through MCP. The panel can be switched off entirely for hardening.
 
 | Piece | What it is | Where it lives |
 | --- | --- | --- |
-| Wrought | The engine and its content admin (`/admin/`). Knows nothing about servers. | The Wrought repo |
-| Bloomery | Creates servers (OpenTofu) and configures them (Ansible). | This repo |
+| Hammerwright | The engine and its content admin (`/admin/`). Knows nothing about servers. | The Hammerwright repo |
+| Ingotyard | Creates servers (OpenTofu) and configures them (Ansible). | This repo |
 | Action layer | A fixed list of operations on a server (create site, back up, restore, upgrade, change a setting, read status), each checked against who may touch which site. The only way anything changes a running server. | This repo |
 | Panel | The browser UI over the action layer. A toggle: off means not installed. | `panel/` in this repo |
 | Agent access | `AGENTS.md` describing the stack, and an MCP server over the action layer. | This repo |
@@ -25,9 +25,9 @@ The panel, the command line and the MCP server are three clients of the
 action layer. Nothing is implemented twice, and the action list is the
 security boundary for people and agents alike.
 
-The panel stays in this repo while its interface to Bloomery is still
+The panel stays in this repo while its interface to Ingotyard is still
 moving. It moves to its own repo if it gets its own release schedule or
-contributors, or needs to manage stacks Bloomery did not deploy.
+contributors, or needs to manage stacks Ingotyard did not deploy.
 
 ## Separation modes
 
@@ -67,7 +67,7 @@ Each step gets its own design and plan before it is built.
    one panel managing several servers. Hardware changes (machine size,
    disk) happen here, because a server cannot safely resize itself.
 7. **Carried over from the first build:** AWS, `runtime: native`, managed
-   databases and buckets, bucket publishing (waits on Wrought's S3 target),
+   databases and buckets, bucket publishing (waits on Hammerwright's S3 target),
    the monitoring role, CI.
 
 ## Open
@@ -78,13 +78,13 @@ Each step gets its own design and plan before it is built.
   write through the action layer, with an export back to the repo. To be
   settled in step 2.
 - **What the panel is written in.** Leaning towards Rust with server-rendered
-  pages and the same CSS as Wrought's admin, so the two feel related. To be
+  pages and the same CSS as Hammerwright's admin, so the two feel related. To be
   settled in step 4.
 - **Hardware changes from a panel on the same server.** cPanel and Plesk
   leave this to the host's console. Step 6 gives it a proper home; until
   then it stays `make plan` and `make apply`.
-- **Licence** of Bloomery itself.
-- **Wrought side:** a `/healthz` route and a status page in its admin
+- **Licence** of Ingotyard itself.
+- **Hammerwright side:** a `/healthz` route and a status page in its admin
   (version, pending migrations, publish queue, job failures).
 
 ## Borrowing from other panels

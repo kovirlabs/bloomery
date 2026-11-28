@@ -15,7 +15,7 @@
     - name: Require a site name
       ansible.builtin.assert:
         that: purge_site is match('^[a-z][a-z0-9-]{1,30}$')
-        fail_msg: "Name a site: make purge-site TARGET={{ bloomery_env }} SITE=<name> CONFIRM=yes."
+        fail_msg: "Name a site: make purge-site TARGET={{ ingotyard_env }} SITE=<name> CONFIRM=yes."
         quiet: true
 
     - name: Refuse a site that is present
@@ -25,7 +25,7 @@
         quiet: true
       vars:
         present_sites: >-
-          {{ ansible_play_hosts_all | map('extract', hostvars, 'bloomery_sites') | map('dict2items') | flatten
+          {{ ansible_play_hosts_all | map('extract', hostvars, 'ingotyard_sites') | map('dict2items') | flatten
              | selectattr('value.state', 'equalto', 'present') | map(attribute='key') | list }}
 
     - name: Require confirmation
@@ -38,7 +38,7 @@
 
     - name: Find the set-aside data
       ansible.builtin.find:
-        paths: "{{ bloomery_data_root }}/removed"
+        paths: "{{ ingotyard_data_root }}/removed"
         patterns: "{{ purge_site }}-[0-9]*"
         file_type: directory
       register: purge_found

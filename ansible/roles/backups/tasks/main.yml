@@ -4,6 +4,10 @@
 # backup that cannot be restored is noticed the next morning, not on the
 # day it is needed). The scripts take a site name: bloomery-backup and
 # bloomery-restore.
+# The scripts, the units, /etc/bloomery/, the dump name (dump/wrought.dump,
+# inside every snapshot) and the restic tag `bloomery` keep their names from
+# before the rename: installed timers, existing snapshots and the retention
+# policy depend on them (docs/rename-2026-11.md).
 - name: Install restic
   ansible.builtin.apt:
     name: restic
@@ -18,7 +22,7 @@
     mode: "0700"
   loop:
     - /etc/bloomery
-    - "{{ bloomery_data_root }}/backups"
+    - "{{ ingotyard_data_root }}/backups"
 
 - name: Write the backup settings (repository and its key)
   ansible.builtin.template:
@@ -34,8 +38,8 @@
   ansible.builtin.copy:
     dest: /etc/bloomery/backup-sites
     content: |
-      # Managed by Bloomery (backups role): the sites the nightly backup takes.
-      {% for name, s in bloomery_sites | dictsort if s.state == 'present' and s.backups | bool %}
+      # Managed by Ingotyard (backups role): the sites the nightly backup takes.
+      {% for name, s in ingotyard_sites | dictsort if s.state == 'present' and s.backups | bool %}
       {{ name }}
       {% endfor %}
     owner: root

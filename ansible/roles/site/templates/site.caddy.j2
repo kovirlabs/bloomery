@@ -1,7 +1,7 @@
-# Managed by Bloomery (site role): site {{ site_name }}.
+# Managed by Ingotyard (site role): site {{ site_name }}.
 {{ site_config.canonical_domain }} {
 	tls {{ site_config.tls }}
-	import wrought_site {{ site_edge_root }} site-{{ site_name }}:4400
+	import hammerwright_site {{ site_edge_root }} site-{{ site_name }}:4400
 }
 {% for domain in site_config.domains[1:] %}
 

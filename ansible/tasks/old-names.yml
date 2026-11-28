@@ -1,0 +1,15 @@
+# Variables named before the rename to Ingotyard and Hammerwright
+# (docs/rename-2026-11.md) would be ignored without a word: an inventory's
+# bloomery_data_root, say, or the wrought_image_tag of a build/image.yml
+# that an older `make image` wrote. Stop instead.
+- name: Refuse variables with the names from before the rename
+  ansible.builtin.assert:
+    that: old_names | length == 0
+    fail_msg: >-
+      {{ old_names | join(', ') }}: named before the rename, so they would be
+      ignored. Rename bloomery_* to ingotyard_* and wrought_* to hammerwright_*
+      in the inventory, and run `make image` again if build/image.yml has them
+      (docs/rename-2026-11.md).
+    quiet: true
+  vars:
+    old_names: "{{ query('varnames', '^(bloomery|wrought)_') }}"

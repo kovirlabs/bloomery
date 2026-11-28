@@ -3,7 +3,7 @@
 - name: Check the distribution
   ansible.builtin.assert:
     that: ansible_facts.os_family == "Debian"
-    fail_msg: "Bloomery configures Debian and Ubuntu hosts; this is {{ ansible_facts.distribution }}."
+    fail_msg: "Ingotyard configures Debian and Ubuntu hosts; this is {{ ansible_facts.distribution }}."
     quiet: true
 
 - name: Install base packages
@@ -56,6 +56,7 @@
 
 - name: Let admin users use sudo without a password
   ansible.builtin.copy:
+    # The old name, kept for existing hosts (docs/rename-2026-11.md).
     dest: /etc/sudoers.d/90-bloomery-admins
     content: |
       {% for u in admin_users %}
@@ -80,7 +81,7 @@
 
     - name: Mount the data disk
       ansible.posix.mount:
-        path: "{{ bloomery_data_root }}"
+        path: "{{ ingotyard_data_root }}"
         src: "{{ data_device }}"
         fstype: ext4
         opts: defaults,nofail,discard

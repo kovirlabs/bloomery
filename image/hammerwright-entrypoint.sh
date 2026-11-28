@@ -1,5 +1,5 @@
 #!/bin/bash
-# Entry point of the Wrought image. One image, a few jobs:
+# Entry point of the Hammerwright image. One image, a few jobs:
 #
 #   serve     run `engine serve` on 0.0.0.0:4400 (the default)
 #   prepare   copy the site source into the working folder, apply
@@ -17,6 +17,11 @@
 #                             be a mount point of its own. Caddy serves
 #                             /site/<output>.
 #   /var/lib/wrought/media    uploads (set `[media] dir` to this path)
+#
+# Names kept from before the rename, since every site and Compose file uses
+# them (docs/rename-2026-11.md): the media path above, WROUGHT_FORCE_BUILD
+# and WROUGHT_HEALTH_PATH, and the command name `wrought-entrypoint` (a link
+# to this script in the image).
 set -euo pipefail
 
 SITE=/site

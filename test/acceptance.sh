@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The acceptance run of multi-site Bloomery, against the container test
+# The acceptance run of multi-site Ingotyard, against the container test
 # host (scripts/testhost.sh) with its two sites, alpha and beta.
 #
 #   test/acceptance.sh                         every check, in order
@@ -167,12 +167,12 @@ check_limits() {
 
 # --- 3. Upgrade, and rollback of a broken one ----------------------------------
 test_image() {
-    docker build --quiet --tag "wrought:test-$1" "test/images/$1" >/dev/null &&
-        docker save --output "build/test-wrought-$1.tar" "wrought:test-$1"
+    docker build --quiet --tag "hammerwright:test-$1" "test/images/$1" >/dev/null &&
+        docker save --output "build/test-hammerwright-$1.tar" "hammerwright:test-$1"
 }
 upgrade_to() {
     run "upgrade-$1" upgrade SITE=alpha \
-        ANSIBLE_ARGS="-e wrought_image_tag=wrought:test-$1 -e wrought_image_archive=$PWD/build/test-wrought-$1.tar"
+        ANSIBLE_ARGS="-e hammerwright_image_tag=hammerwright:test-$1 -e hammerwright_image_archive=$PWD/build/test-hammerwright-$1.tar"
 }
 
 check_upgrade_good() {
@@ -180,7 +180,7 @@ check_upgrade_good() {
     test_image good || fail upgrade_good "could not build the test image" || return 1
     before=$(start_times beta)
     upgrade_to good || fail upgrade_good "upgrade failed (see $LOG/upgrade-good.log)" || return 1
-    want=$(th "docker image inspect --format '{{.Id}}' wrought:test-good")
+    want=$(th "docker image inspect --format '{{.Id}}' hammerwright:test-good")
     [ "$(env_image alpha)" = "$want" ] || fail upgrade_good "alpha's .env names $(env_image alpha), not $want" || return 1
     [ "$(site_get alpha /)" = 200 ] || fail upgrade_good "alpha is not 200 after the upgrade" || return 1
     after=$(start_times beta)
@@ -325,7 +325,7 @@ check_orphan() {
 
 check_reboot() {
     local i
-    docker restart bloomery-testhost >/dev/null || fail reboot "could not restart the test host" || return 1
+    docker restart ingotyard-testhost >/dev/null || fail reboot "could not restart the test host" || return 1
     for i in $(seq 1 120); do
         if [ "$(site_get alpha /)" = 200 ] && [ "$(site_get beta /)" = 200 ]; then
             ok "reboot: alpha and beta answer ${i} s after the restart, nothing run on the host"
@@ -346,8 +346,8 @@ main() {
     for check in "$@"; do
         "$check" || failed=1
     done
-    docker image rm --force wrought:test-good wrought:test-bad >/dev/null 2>&1
-    rm -f build/test-wrought-*.tar
+    docker image rm --force hammerwright:test-good hammerwright:test-bad >/dev/null 2>&1
+    rm -f build/test-hammerwright-*.tar
     [ "$failed" = 0 ] && echo "acceptance: all $# checks ok"
     return "$failed"
 }

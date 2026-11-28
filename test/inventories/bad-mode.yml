@@ -2,7 +2,7 @@
 all:
   hosts:
     server:
-      bloomery_env: local
+      ingotyard_env: local
       sites:
         acme:
           domains: [acme.example]

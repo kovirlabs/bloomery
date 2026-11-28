@@ -6,7 +6,7 @@
 
 # Which environment this is: picks the secrets folder (secrets/<env>/).
 # `make ... TARGET=<env>` passes it.
-bloomery_env: local
+ingotyard_env: local
 
 # How services run. `container` (Docker Compose) is implemented; `native`
 # (systemd units) is planned.
@@ -30,7 +30,7 @@ manage_host: true
 #       domains: [harbour.example]
 #       src: ~/sites/harbour
 #       memory_mb: 1536
-#       image: "wrought:aafdca73abd8"
+#       image: "hammerwright:aafdca73abd8"
 #
 # Every setting not given comes from site_defaults below.
 sites: {}
@@ -43,7 +43,7 @@ site_defaults:
   output: public
   # `current`: the image of the last `make image`, taken when the site is
   # first deployed and on `make upgrade`. Or a pinned tag
-  # (`wrought:aafdca73abd8`), loaded from build/ if the server lacks it.
+  # (`hammerwright:aafdca73abd8`), loaded from build/ if the server lacks it.
   image: current
   # Memory for the whole site, split between Postgres (60%) and the
   # engine (40%), each at least 256 MB. 512 is the minimum.
@@ -69,25 +69,30 @@ site_health_path: /
 smtp_url: ""
 
 # --- Images ---------------------------------------------------------------
-# `make image` writes build/image.yml (wrought_image_tag and
-# wrought_image_archive); an archive is copied to the host and loaded when
+# `make image` writes build/image.yml (hammerwright_image_tag and
+# hammerwright_image_archive); an archive is copied to the host and loaded when
 # the host lacks the image.
 postgres_image: postgres:17.12
 caddy_image: caddy:2.11.8-alpine
 
 # --- Where things live on the host ---------------------------------------
+# The folders keep their names from before the rename (Bloomery): they hold
+# every existing site's config, data and backups (docs/rename-2026-11.md).
+# So do the commands, units and config files Ansible installs on a host
+# (bloomery-backup, bloomery-restore, bloomery-edge-attach, /etc/bloomery/).
 # Config: edge/ (Caddy) and sites/<name>/ (Compose file, env file, source).
-bloomery_root: /opt/bloomery
+ingotyard_root: /opt/bloomery
 # Data: www/<name> (working copies), sites/<name>/ (database, media, dump),
 # edge/caddy (certificates), backups/, removed/. On cloud hosts this is the
 # separate data disk, which survives a rebuild of the VM. Empty (the local
 # target only): named Docker volumes, and a single site named `local`.
-bloomery_data_root: /srv/bloomery
-# The data disk to format and mount at bloomery_data_root (the inventory
+ingotyard_data_root: /srv/bloomery
+# The data disk to format and mount at ingotyard_data_root (the inventory
 # module sets it on cloud hosts). Empty: use the root filesystem.
 data_device: ""
-# uid/gid of the `wrought` user inside the image.
-wrought_uid: 10001
+# uid/gid of the `hammerwright` user inside the image (`wrought` in images
+# built before the rename; same uid, so file ownership carries over).
+hammerwright_uid: 10001
 
 # --- The machine (manage_host only) --------------------------------------
 timezone: Etc/UTC
@@ -104,7 +109,7 @@ backups_enabled: true
 # A restic repository, one per server: a path on the host, or s3:..., gs:...,
 # b2:... Credentials for a remote one go in `secret_restic_env` in
 # secrets/<env>/_shared.sops.yml.
-restic_repository: "{{ bloomery_data_root }}/backups/restic"
+restic_repository: "{{ ingotyard_data_root }}/backups/restic"
 restic_env: {}
 backup_time: "02:30"
 backup_keep_daily: 7
@@ -118,7 +123,7 @@ https_bind: "0.0.0.0:443"
 # Attaches Caddy to every site network and reloads it. Installed on servers
 # by the edge role; the local target (not ours to install into) runs it from
 # this checkout.
-bloomery_edge_attach: "{{ '/usr/local/sbin/bloomery-edge-attach' if manage_host | bool else ((playbook_dir ~ '/../../scripts/edge-attach.sh') | realpath) }}"
+ingotyard_edge_attach: "{{ '/usr/local/sbin/bloomery-edge-attach' if manage_host | bool else ((playbook_dir ~ '/../../scripts/edge-attach.sh') | realpath) }}"
 
 # --- Set by `make` -----------------------------------------------------------
 # `make ... SITE=<name>`: act on this site only.

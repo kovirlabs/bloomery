@@ -1,14 +1,14 @@
 # Upgrade one site (upgrade_site_name), rolling back on failure.
 - name: Read the image that runs now, site {{ upgrade_site_name }} # noqa: command-instead-of-module
-  ansible.builtin.command: sed -n 's/^WROUGHT_IMAGE=//p' {{ bloomery_root }}/sites/{{ upgrade_site_name }}/.env
+  ansible.builtin.command: sed -n 's/^WROUGHT_IMAGE=//p' {{ ingotyard_root }}/sites/{{ upgrade_site_name }}/.env
   register: upgrade_from
   changed_when: false
 
 - name: Look for the new image on the host, site {{ upgrade_site_name }}
   ansible.builtin.command: docker image inspect --format {% raw %}'{{.Id}}'{% endraw %} {{ upgrade_want }}
   vars:
-    upgrade_want: "{{ wrought_image_tag if upgrade_site.image == 'current' else upgrade_site.image }}"
-    upgrade_site: "{{ bloomery_sites[upgrade_site_name] }}"
+    upgrade_want: "{{ hammerwright_image_tag if upgrade_site.image == 'current' else upgrade_site.image }}"
+    upgrade_site: "{{ ingotyard_sites[upgrade_site_name] }}"
   register: upgrade_to
   changed_when: false
   failed_when: false
@@ -33,7 +33,7 @@
             name: site
           vars:
             site_name: "{{ upgrade_site_name }}"
-            site_config: "{{ bloomery_sites[upgrade_site_name] }}"
+            site_config: "{{ ingotyard_sites[upgrade_site_name] }}"
             site_upgrade: true
             site_start_timeout: 120
 
@@ -46,7 +46,7 @@
         - name: Show what the new version logged
           ansible.builtin.command: docker compose logs --tail 40 prepare wrought
           args:
-            chdir: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}"
+            chdir: "{{ ingotyard_root }}/sites/{{ upgrade_site_name }}"
           register: upgrade_logs
           changed_when: false
           failed_when: false
@@ -58,12 +58,12 @@
         - name: Stop the failed version
           ansible.builtin.command: docker compose stop wrought
           args:
-            chdir: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}"
+            chdir: "{{ ingotyard_root }}/sites/{{ upgrade_site_name }}"
           changed_when: true
 
         - name: Put the previous image back in the env file
           ansible.builtin.lineinfile:
-            path: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}/.env"
+            path: "{{ ingotyard_root }}/sites/{{ upgrade_site_name }}/.env"
             regexp: "^WROUGHT_IMAGE="
             line: "WROUGHT_IMAGE={{ upgrade_from.stdout | trim }}"
 
@@ -75,7 +75,7 @@
         - name: Start the previous version
           ansible.builtin.command: docker compose up -d --wait --no-deps wrought
           args:
-            chdir: "{{ bloomery_root }}/sites/{{ upgrade_site_name }}"
+            chdir: "{{ ingotyard_root }}/sites/{{ upgrade_site_name }}"
           changed_when: true
 
         - name: The upgrade failed and was rolled back
