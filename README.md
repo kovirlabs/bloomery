@@ -12,6 +12,13 @@ Caddy.
 whatever it runs on. The application layer never knows which target it
 landed on.
 
+Hammerwright is where the site is forged; Ingotyard is the stack it is run
+in, and it is meant to behave as predictably as flight software. One site's
+failure stays inside that site, every change to a server is a checked and
+recorded action, and the operator's controls stay reachable when things go
+wrong. The same stack runs one site on a Raspberry Pi or many sites across
+a fleet of servers.
+
 Each site gets:
 
 - its own engine and its own PostgreSQL, tuned to the site's memory limit;
@@ -31,7 +38,8 @@ local Docker and against a container standing in for a server; see
 
 The design is in [`spec/`](spec/) (the spec), the multi-site design
 in [docs/superpowers/specs/](docs/superpowers/specs/2026-11-26-multi-site-design.md),
-and where it is going in [docs/roadmap.md](docs/roadmap.md).
+and where it is going in [docs/roadmap.md](docs/roadmap.md) and
+[below](#where-it-is-going).
 
 ## Status
 
@@ -51,8 +59,32 @@ its data set aside.
 
 Not yet: the `shared-db` and `dedicated` modes, `runtime: native` (systemd
 units), managed databases and buckets (`gcp-extras`), bucket publishing
-(Hammerwright has no S3 target yet), the `monitoring` role, WAL archiving,
+(Hammerwright has an S3 target; Ingotyard does not wire it up yet), the `monitoring` role, WAL archiving,
 Molecule and CI.
+
+## Where it is going
+
+Ingotyard becomes a hosting platform for Hammerwright, and only for
+Hammerwright: an agency or a hosting company runs many sites and apps on it,
+kept safely apart. The steps are in [docs/roadmap.md](docs/roadmap.md):
+
+- **An action layer:** a short, fixed list of operations on a server
+  (create a site, back up, restore, upgrade, change a setting, read status),
+  each checked against who may touch which site. The command line, a
+  browser panel and AI assistants (through MCP) are its three clients, so
+  nothing is implemented twice.
+- **A panel** in the manner of cPanel or Plesk. It can be switched off
+  entirely, leaving no process, port or credentials behind.
+- **More separation modes:** sites sharing one PostgreSQL server, and sites
+  or clients on servers of their own, managed as a fleet.
+- **Traffic and edge:** a load balancer, adding and removing cloud hosts on
+  AWS and Google Cloud within spend limits, and first-class Bunny and
+  Cloudflare CDNs. Caddy gives way to Hammerwright's own edge server.
+- **Hosts:** Debian for small machines such as a Raspberry Pi, and Rocky
+  Linux for servers and cloud fleets. Ubuntu is no longer a primary target.
+
+Its first real rollout is Hammerwright's v0.1.0 proving ground: several
+sites on a test host, deployed and run by Ingotyard.
 
 ## Local Docker
 
@@ -256,4 +288,5 @@ remote restic repository, and more than three sites on one server.
 ## Licence
 
 Ingotyard is dual-licensed under [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE), at your option, like Hammerwright.
+[Apache-2.0](LICENSE-APACHE), at your option. It stays under these
+licences when Hammerwright moves to AGPL-3.0-or-later before its v0.1.0.
