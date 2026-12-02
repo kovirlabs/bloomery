@@ -15,7 +15,7 @@
       ansible.builtin.import_tasks: ../tasks/secrets.yml
       tags: [validate, always]
 
-- name: Configure a Bloomery server
+- name: Configure a Ingotyard server
   hosts: all
   become: true
   gather_facts: false
@@ -26,6 +26,9 @@
     - name: Read the image `make image` built
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../build/image.yml"
+
+    - name: Check build/image.yml for names from before the rename
+      ansible.builtin.import_tasks: ../tasks/old-names.yml
 
     - name: Compare the server with the inventory
       ansible.builtin.import_tasks: ../tasks/sites-orphans.yml

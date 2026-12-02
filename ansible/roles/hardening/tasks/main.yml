@@ -1,5 +1,9 @@
 # SSH without passwords or root passwords, an nftables firewall, fail2ban
 # and audit logging.
+# The files written here (10-bloomery.conf, bloomery.local, bloomery.rules,
+# audit key `bloomery`) and the nftables table keep their names from before
+# the rename: a new name would leave the old file in force beside the new
+# one (docs/rename-2026-11.md).
 - name: Install hardening packages
   ansible.builtin.apt:
     name: [openssh-server, nftables, fail2ban, python3-systemd]
@@ -75,7 +79,7 @@
       ansible.builtin.copy:
         dest: /etc/audit/rules.d/bloomery.rules
         content: |
-          # Changes to accounts, sudo rights, SSH and the Bloomery config.
+          # Changes to accounts, sudo rights, SSH and the Ingotyard config.
           -w /etc/passwd -p wa -k identity
           -w /etc/group -p wa -k identity
           -w /etc/shadow -p wa -k identity
@@ -83,7 +87,7 @@
           -w /etc/sudoers.d/ -p wa -k sudo
           -w /etc/ssh/sshd_config -p wa -k sshd
           -w /etc/ssh/sshd_config.d/ -p wa -k sshd
-          -w {{ bloomery_root }}/ -p wa -k bloomery
+          -w {{ ingotyard_root }}/ -p wa -k bloomery
         owner: root
         group: root
         mode: "0640"

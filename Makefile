@@ -1,4 +1,4 @@
-# Bloomery: deploy the Wrought stack.
+# Ingotyard: deploy the Hammerwright stack.
 #
 #   make help
 #
@@ -8,7 +8,9 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 TARGET ?= local
-WROUGHT_SRC ?= ../wrought
+# The engine's source. A checkout made before the rename may still be in
+# ../wrought: `make image HAMMERWRIGHT_SRC=../wrought`.
+HAMMERWRIGHT_SRC ?= ../hammerwright
 TOFU ?= tofu
 CADDY_IMAGE ?= caddy:2.11.8-alpine
 SITE_COMPOSE := docker compose -f compose/site.yml
@@ -32,7 +34,7 @@ else
 INVENTORY := inventories/generated/$(TARGET).yml
 endif
 
-PLAYBOOK = cd $(ANSIBLE_DIR) && ansible-playbook -i $(INVENTORY) -e bloomery_env=$(TARGET) $(ANSIBLE_ARGS)
+PLAYBOOK = cd $(ANSIBLE_DIR) && ansible-playbook -i $(INVENTORY) -e ingotyard_env=$(TARGET) $(ANSIBLE_ARGS)
 # SITE=<name> narrows an operation to one site.
 SITE_ARG = $(if $(SITE),-e site_only=$(SITE))
 
@@ -42,15 +44,17 @@ help: ## Show this help
 
 # --- Image ---------------------------------------------------------------
 .PHONY: image
-image: ## Build the Wrought image from WROUGHT_SRC and save its archive
-	scripts/image.sh $(WROUGHT_SRC)
+image: ## Build the Hammerwright image from HAMMERWRIGHT_SRC and save its archive
+	scripts/image.sh $(HAMMERWRIGHT_SRC)
 
 # --- Local Docker (no OpenTofu, no Ansible) --------------------------------
 # Two Compose projects, as on a server: the site `local` (compose/site.yml)
 # and the edge (compose/edge.yml), which serves it at https://localhost.
+# `wrought` below is the engine's Compose service, named before the rename
+# and kept (compose/site.yml).
 .PHONY: up down logs seed admin
 up: ## Local: start the site and the edge at https://localhost
-	@docker image inspect wrought:dev >/dev/null 2>&1 || $(MAKE) image
+	@docker image inspect hammerwright:dev >/dev/null 2>&1 || $(MAKE) image
 	$(SITE_COMPOSE) up -d --wait
 	$(EDGE_COMPOSE) up -d --wait
 	scripts/edge-attach.sh

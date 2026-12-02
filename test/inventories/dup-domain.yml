@@ -2,13 +2,13 @@
 all:
   hosts:
     one:
-      bloomery_env: local
+      ingotyard_env: local
       sites:
         acme:
           domains: [www.acme.example, acme.example]
           src: site
     two:
-      bloomery_env: local
+      ingotyard_env: local
       sites:
         acme-copy:
           domains: [acme.example]

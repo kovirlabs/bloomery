@@ -1,14 +1,14 @@
-# The starter site Bloomery deploys when you have not pointed it at your own:
-# Wrought's `cms-site` example (articles, authors, topics, media, search, the
-# admin). Replace this folder, or point Bloomery at your own site: SRC_DIR
+# The starter site Ingotyard deploys when you have not pointed it at your own:
+# Hammerwright's `cms-site` example (articles, authors, topics, media, search, the
+# admin). Replace this folder, or point Ingotyard at your own site: SRC_DIR
 # for `make up`, a site's `src` in the inventory's `sites` map for Ansible.
 #
-# Two things differ from the Wrought example, and your own site needs them
-# too when Bloomery deploys it:
+# Two things differ from the Hammerwright example, and your own site needs them
+# too when Ingotyard deploys it:
 #   * `[media] dir` is the absolute path of the media volume;
 #   * `[auth] behind_proxy = true`, because Caddy is always in front.
 # The public address comes from ENGINE_PUBLIC_URL and the database from
-# ENGINE_DATABASE_URL, both set by Bloomery.
+# ENGINE_DATABASE_URL, both set by Ingotyard.
 [site]
 name = "CMS Site"
 base_url = "https://localhost"

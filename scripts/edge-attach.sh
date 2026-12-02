@@ -12,6 +12,10 @@
 # On servers it is installed as /usr/local/sbin/bloomery-edge-attach, and a
 # systemd unit runs it after Docker starts (a recreated Caddy container
 # starts with no site networks).
+#
+# The label, the command and the container (bloomery-edge) keep their names
+# from before the rename: existing networks and hosts carry them
+# (docs/rename-2026-11.md).
 set -euo pipefail
 
 EDGE="${EDGE_CONTAINER:-bloomery-edge}"

@@ -1,20 +1,20 @@
 # One site: its own Compose project `site-<name>` (Postgres, `prepare`, the
 # engine) on two networks of its own, its file in the edge's sites/ folder,
-# and its data under bloomery_data_root. Applied once per site by
+# and its data under ingotyard_data_root. Applied once per site by
 # tasks/sites-apply.yml, with `site_name` and `site_config`.
 - name: Work out the paths of site {{ site_name }}
   ansible.builtin.set_fact:
-    site_dir: "{{ bloomery_root }}/sites/{{ site_name }}"
+    site_dir: "{{ ingotyard_root }}/sites/{{ site_name }}"
     site_local: "{{ ansible_connection | default('ssh') == 'local' }}"
-    site_data_dir: "{{ (bloomery_data_root ~ '/sites/' ~ site_name) if bloomery_data_root else '' }}"
+    site_data_dir: "{{ (ingotyard_data_root ~ '/sites/' ~ site_name) if ingotyard_data_root else '' }}"
     # Folders on the data disk, or named Docker volumes without a data root.
-    site_www_dir: "{{ (bloomery_data_root ~ '/www/' ~ site_name) if bloomery_data_root else 'www' }}"
-    site_media_dir: "{{ (bloomery_data_root ~ '/sites/' ~ site_name ~ '/media') if bloomery_data_root else 'media' }}"
-    site_postgres_dir: "{{ (bloomery_data_root ~ '/sites/' ~ site_name ~ '/postgres') if bloomery_data_root else 'pgdata' }}"
-    site_edge_file: "{{ bloomery_root }}/edge/sites/{{ site_name }}.caddy"
+    site_www_dir: "{{ (ingotyard_data_root ~ '/www/' ~ site_name) if ingotyard_data_root else 'www' }}"
+    site_media_dir: "{{ (ingotyard_data_root ~ '/sites/' ~ site_name ~ '/media') if ingotyard_data_root else 'media' }}"
+    site_postgres_dir: "{{ (ingotyard_data_root ~ '/sites/' ~ site_name ~ '/postgres') if ingotyard_data_root else 'pgdata' }}"
+    site_edge_file: "{{ ingotyard_root }}/edge/sites/{{ site_name }}.caddy"
     # The published files, as the edge sees them (it mounts the www tree at
     # /srv/www, or the one local site's volume).
-    site_edge_root: "{{ ('/srv/www/' ~ site_name ~ '/' ~ site_config.output) if bloomery_data_root else ('/srv/www/' ~ site_config.output) }}"
+    site_edge_root: "{{ ('/srv/www/' ~ site_name ~ '/' ~ site_config.output) if ingotyard_data_root else ('/srv/www/' ~ site_config.output) }}"
 
 - name: Deploy site {{ site_name }}
   ansible.builtin.include_tasks: present.yml

@@ -26,7 +26,7 @@
         quiet: true
 
     - name: Restore the site
-      when: site_only in bloomery_sites
+      when: site_only in ingotyard_sites
       block:
         - name: Restore site {{ site_only }}
           ansible.builtin.command: >-
@@ -46,4 +46,4 @@
             tasks_from: check
           vars:
             site_name: "{{ site_only }}"
-            site_config: "{{ bloomery_sites[site_only] }}"
+            site_config: "{{ ingotyard_sites[site_only] }}"

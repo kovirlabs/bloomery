@@ -1,15 +1,18 @@
 # The sites of the inventory, checked before anything on a server changes.
 # Runs on this machine with what the inventory says; it does not connect to
 # the hosts. Sets, per host:
-#   bloomery_sites           name -> the site with site_defaults merged in,
+#   ingotyard_sites          name -> the site with site_defaults merged in,
 #                            plus postgres_memory_mb, engine_memory_mb,
 #                            canonical_domain and src_path
-#   bloomery_sites_selected  the names to act on, in name order: every
+#   ingotyard_sites_selected the names to act on, in name order: every
 #                            site, or only `site_only` (make ... SITE=x)
+- name: Check for variables named before the rename
+  ansible.builtin.import_tasks: old-names.yml
+
 - name: Work out each site's settings
   ansible.builtin.set_fact:
-    bloomery_sites: >-
-      {{ bloomery_sites | default({}) | combine({item.key: merged | combine({
+    ingotyard_sites: >-
+      {{ ingotyard_sites | default({}) | combine({item.key: merged | combine({
            'postgres_memory_mb': pg_mb | int,
            'engine_memory_mb': [256, (merged.memory_mb | int) - (pg_mb | int)] | max,
            'canonical_domain': (doms | first | default('')) if doms is not string else '',
@@ -26,15 +29,15 @@
 
 - name: Note the sites of hosts that have none
   ansible.builtin.set_fact:
-    bloomery_sites: {}
-  when: bloomery_sites is not defined
+    ingotyard_sites: {}
+  when: ingotyard_sites is not defined
 
 - name: Check the site names
   ansible.builtin.assert:
     that: item.key is match('^[a-z][a-z0-9-]{1,30}$')
     fail_msg: "The site name `{{ item.key }}` is not valid: use 2-31 lower-case letters, digits and hyphens, starting with a letter."
     quiet: true
-  loop: "{{ bloomery_sites | dict2items }}"
+  loop: "{{ ingotyard_sites | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -45,7 +48,7 @@
     quiet: true
   vars:
     doms: "{{ item.value.get('domains') or [] }}"
-  loop: "{{ bloomery_sites | dict2items }}"
+  loop: "{{ ingotyard_sites | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -54,7 +57,7 @@
     that: item.value.src_path | length > 0
     fail_msg: "Site `{{ item.key }}` needs `src`: the folder of its site source on this machine."
     quiet: true
-  loop: "{{ bloomery_sites | dict2items }}"
+  loop: "{{ ingotyard_sites | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -63,7 +66,7 @@
     that: item.value.memory_mb | int >= 512
     fail_msg: "Site `{{ item.key }}` has memory_mb {{ item.value.memory_mb }}; the minimum is 512 (Postgres and the engine need 256 MB each)."
     quiet: true
-  loop: "{{ bloomery_sites | dict2items }}"
+  loop: "{{ ingotyard_sites | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -72,7 +75,7 @@
     that: item.value.mode == 'stack'
     fail_msg: "Site `{{ item.key }}` has mode `{{ item.value.mode }}`; only `stack` is implemented."
     quiet: true
-  loop: "{{ bloomery_sites | dict2items }}"
+  loop: "{{ ingotyard_sites | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -81,7 +84,7 @@
     that: item.value.state in ['present', 'absent']
     fail_msg: "Site `{{ item.key }}` has state `{{ item.value.state }}`; use `present` or `absent`."
     quiet: true
-  loop: "{{ bloomery_sites | dict2items }}"
+  loop: "{{ ingotyard_sites | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -89,20 +92,20 @@
 # the edge can mount the working copy of one site only.
 - name: Without a data root, allow one site named `local`
   ansible.builtin.assert:
-    that: bloomery_sites.keys() | list in [[], ['local']]
+    that: ingotyard_sites.keys() | list in [[], ['local']]
     fail_msg: >-
-      bloomery_data_root is empty, so this host keeps its data in Docker volumes
-      and can run a single site named `local`; it lists {{ bloomery_sites.keys() | list | join(', ') }}.
+      ingotyard_data_root is empty, so this host keeps its data in Docker volumes
+      and can run a single site named `local`; it lists {{ ingotyard_sites.keys() | list | join(', ') }}.
     quiet: true
-  when: bloomery_data_root | length == 0
+  when: ingotyard_data_root | length == 0
 
 - name: Check that the site sources exist
   ansible.builtin.stat:
     path: "{{ item.value.src_path }}/site.toml"
   delegate_to: localhost
   become: false
-  register: bloomery_src_check
-  loop: "{{ bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present') }}"
+  register: ingotyard_src_check
+  loop: "{{ ingotyard_sites | dict2items | selectattr('value.state', 'equalto', 'present') }}"
   loop_control:
     label: "{{ item.key }}"
 
@@ -111,7 +114,7 @@
     that: item.stat.exists
     fail_msg: "Site `{{ item.item.key }}`: no site.toml in its src, {{ item.item.value.src_path }}."
     quiet: true
-  loop: "{{ bloomery_src_check.results }}"
+  loop: "{{ ingotyard_src_check.results }}"
   loop_control:
     label: "{{ item.item.key }}"
 
@@ -124,7 +127,7 @@
     quiet: true
   vars:
     all_names: >-
-      {{ ansible_play_hosts_all | map('extract', hostvars, 'bloomery_sites') | map('dict2items')
+      {{ ansible_play_hosts_all | map('extract', hostvars, 'ingotyard_sites') | map('dict2items')
          | flatten | map(attribute='key') | list }}
     dup_names: "{{ all_names | community.general.counter | dict2items | selectattr('value', 'gt', 1) | map(attribute='key') | list }}"
   run_once: true
@@ -139,7 +142,7 @@
     claims_json: >-
       {% set out = [] %}
       {% for h in ansible_play_hosts_all %}
-      {% for name, s in hostvars[h].bloomery_sites.items() if s.state == 'present' %}
+      {% for name, s in hostvars[h].ingotyard_sites.items() if s.state == 'present' %}
       {% for d in ([] if (s.get('domains') or []) is string else (s.get('domains') or [])) | unique %}
       {% set _ = out.append({'site': name, 'domain': d | lower}) %}
       {% endfor %}
@@ -158,14 +161,14 @@
 
 - name: Check the site asked for
   ansible.builtin.assert:
-    that: site_only in (ansible_play_hosts_all | map('extract', hostvars, 'bloomery_sites') | map('list') | flatten)
-    fail_msg: "SITE={{ site_only }}: no site of that name in the inventory of `{{ bloomery_env }}`."
+    that: site_only in (ansible_play_hosts_all | map('extract', hostvars, 'ingotyard_sites') | map('list') | flatten)
+    fail_msg: "SITE={{ site_only }}: no site of that name in the inventory of `{{ ingotyard_env }}`."
     quiet: true
   when: site_only | length > 0
   run_once: true
 
 - name: Choose the sites to act on
   ansible.builtin.set_fact:
-    bloomery_sites_selected: >-
-      {{ ([site_only] if site_only in bloomery_sites else []) if site_only | length > 0
-         else (bloomery_sites.keys() | sort) }}
+    ingotyard_sites_selected: >-
+      {{ ([site_only] if site_only in ingotyard_sites else []) if site_only | length > 0
+         else (ingotyard_sites.keys() | sort) }}

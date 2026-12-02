@@ -1,8 +1,10 @@
 #!/usr/sbin/nft -f
-# Managed by Bloomery (hardening role).
+# Managed by Ingotyard (hardening role).
 #
 # Only this table is replaced, never the whole ruleset: Docker keeps its
 # own tables for container networking and they must survive a reload.
+# The table keeps its name from before the rename: a new name would leave the
+# old table loaded beside it (docs/rename-2026-11.md).
 table inet bloomery
 delete table inet bloomery
 

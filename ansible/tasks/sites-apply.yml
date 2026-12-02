@@ -1,11 +1,11 @@
 # Apply the site role to each selected site, one after another, in name
-# order (bloomery_sites_selected, from sites-validate.yml).
+# order (ingotyard_sites_selected, from sites-validate.yml).
 - name: Apply the site role to each site
   ansible.builtin.include_role:
     name: site
   vars:
-    site_name: "{{ bloomery_site_name }}"
-    site_config: "{{ bloomery_sites[bloomery_site_name] }}"
-  loop: "{{ bloomery_sites_selected }}"
+    site_name: "{{ ingotyard_site_name }}"
+    site_config: "{{ ingotyard_sites[ingotyard_site_name] }}"
+  loop: "{{ ingotyard_sites_selected }}"
   loop_control:
-    loop_var: bloomery_site_name
+    loop_var: ingotyard_site_name

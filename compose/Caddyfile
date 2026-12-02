@@ -4,14 +4,14 @@
 #
 #   www.example.org {
 #   	tls internal                  # or an email address for ACME
-#   	import wrought_site /srv/www/<name>/public site-<name>:4400
+#   	import hammerwright_site /srv/www/<name>/public site-<name>:4400
 #   }
 #   example.org {                   # every extra domain
 #   	tls internal
 #   	redir https://www.example.org{uri} permanent
 #   }
 #
-# The request flow is Wrought's (its deploy/Caddyfile.publish): serve the
+# The request flow is Hammerwright's (its deploy/Caddyfile.publish): serve the
 # published file if there is one, otherwise pass the request to the engine,
 # which renders a missing publish page or a `request` page, or answers 404.
 {
@@ -22,7 +22,7 @@
 
 # One site. {args[0]}: the folder of published files inside this
 # container. {args[1]}: the site's engine (`site-<name>:4400`).
-(wrought_site) {
+(hammerwright_site) {
 	root * {args[0]}
 	encode zstd gzip
 
@@ -47,7 +47,9 @@
 	# Accounts and forms: the admin and sign-in pages, every POST, and, by
 	# the render dial's rule, signed-in visitors and URLs with a query string
 	# go to the engine even when a file exists. So do uploads under /media/.
-	@engine expression `{http.request.uri.query} != "" || ({http.request.method} != "GET" && {http.request.method} != "HEAD") || {http.request.cookie.__Host-wrought_session} != "" || path('/admin', '/admin/*', '/account', '/account/*', '/api/*', '/preview/*', '/media/*', '/_engine/ui/*')`
+	# The session cookie is `__Host-hammerwright_session`; images built before
+	# the rename set `__Host-wrought_session`, so both count.
+	@engine expression `{http.request.uri.query} != "" || ({http.request.method} != "GET" && {http.request.method} != "HEAD") || {http.request.cookie.__Host-hammerwright_session} != "" || {http.request.cookie.__Host-wrought_session} != "" || path('/admin', '/admin/*', '/account', '/account/*', '/api/*', '/preview/*', '/media/*', '/_engine/ui/*')`
 	handle @engine {
 		reverse_proxy {args[1]}
 	}
@@ -64,6 +66,12 @@
 	handle {
 		reverse_proxy {args[1]}
 	}
+}
+
+# The snippet's name before the rename: site files written by an earlier
+# deploy import `wrought_site` until the site role rewrites them.
+(wrought_site) {
+	import hammerwright_site {args[0]} {args[1]}
 }
 
 import sites/*.caddy

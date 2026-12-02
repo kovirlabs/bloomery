@@ -1,5 +1,5 @@
 #!/bin/bash
-# Managed by Bloomery (backups role).
+# Managed by Ingotyard (backups role).
 #
 # Restore one site's database and media from restic, then rebuild every
 # page.
@@ -14,8 +14,8 @@
 set -euo pipefail
 . /etc/bloomery/backup.env
 
-CONFIG='{{ bloomery_root }}/sites'
-DATA='{{ bloomery_data_root }}/sites'
+CONFIG='{{ ingotyard_root }}/sites'
+DATA='{{ ingotyard_data_root }}/sites'
 SITE=""
 FROM=""
 SNAPSHOT=""
@@ -66,7 +66,7 @@ compose exec -T postgres psql -U wrought -d postgres -v ON_ERROR_STOP=1 -q \
 
 if [ "$DB_ONLY" = 0 ]; then
     echo "restore: restoring media"
-    tmp=$(mktemp -d '{{ bloomery_data_root }}/backups/restore.XXXXXX')
+    tmp=$(mktemp -d '{{ ingotyard_data_root }}/backups/restore.XXXXXX')
     trap 'rm -rf "$tmp"' EXIT
     restic restore --quiet "$snap" --target "$tmp" --include /media
     mkdir -p "$tmp/media"

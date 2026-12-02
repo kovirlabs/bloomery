@@ -5,6 +5,7 @@ locals {
   zone = var.zone != "" ? var.zone : "${var.region}-b"
   tag  = var.name
   # The data disk appears on the VM as /dev/disk/by-id/google-<device_name>.
+  # Kept from before the rename: a new device name replaces the attachment.
   data_device_name = "wrought-data"
   data_disk        = var.protect_data ? google_compute_disk.data_protected[0] : google_compute_disk.data[0]
 }
@@ -122,7 +123,7 @@ resource "google_compute_disk" "data" {
 # metrics and nothing else in the project.
 resource "google_service_account" "this" {
   account_id   = var.name
-  display_name = "Wrought host ${var.name}"
+  display_name = "Hammerwright host ${var.name}"
 }
 
 resource "google_compute_instance" "this" {

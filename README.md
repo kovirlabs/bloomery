@@ -1,8 +1,12 @@
-# Bloomery
+# Ingotyard
 
-Bloomery deploys [Wrought](https://github.com/kovirlabs/wrought) sites to a
-local Docker host, a bare-metal server or a cloud VM. One server runs many
-sites, each kept apart from the others, behind one shared Caddy.
+Formerly Bloomery (and the engine formerly Wrought), renamed 2026-11-28; a host
+deployed under the old names: [docs/rename-2026-11.md](docs/rename-2026-11.md).
+
+Ingotyard deploys [Hammerwright](https://github.com/kovirlabs/hammerwright)
+sites to a local Docker host, a bare-metal server or a cloud VM. One
+server runs many sites, each kept apart from the others, behind one shared
+Caddy.
 [OpenTofu](https://opentofu.org/) creates the infrastructure;
 [Ansible](https://docs.ansible.com/) configures every machine the same way,
 whatever it runs on. The application layer never knows which target it
@@ -21,11 +25,11 @@ Each site gets:
 The same two Compose files run on a laptop and on a server, so `make up`
 on your machine is the production stack in miniature.
 
-**Bloomery is new and has not run a production site.** It is tested on
+**Ingotyard is new and has not run a production site.** It is tested on
 local Docker and against a container standing in for a server; see
 [Status](#status) and [what has not been tested](#checks).
 
-The design is in [`bloomery/`](bloomery/) (the spec), the multi-site design
+The design is in [`spec/`](spec/) (the spec), the multi-site design
 in [docs/superpowers/specs/](docs/superpowers/specs/2026-11-26-multi-site-design.md),
 and where it is going in [docs/roadmap.md](docs/roadmap.md).
 
@@ -47,16 +51,16 @@ its data set aside.
 
 Not yet: the `shared-db` and `dedicated` modes, `runtime: native` (systemd
 units), managed databases and buckets (`gcp-extras`), bucket publishing
-(Wrought has no S3 target yet), the `monitoring` role, WAL archiving,
+(Hammerwright has no S3 target yet), the `monitoring` role, WAL archiving,
 Molecule and CI.
 
 ## Local Docker
 
-Needs Docker, and the Wrought source beside this folder, in `../wrought`:
+Needs Docker, and the Hammerwright source beside this folder, in `../hammerwright`:
 
 ```sh
-git clone https://github.com/kovirlabs/wrought
-git clone https://github.com/kovirlabs/bloomery && cd bloomery
+git clone https://github.com/kovirlabs/hammerwright
+git clone https://github.com/kovirlabs/ingotyard && cd ingotyard
 ```
 
 ```sh
@@ -79,7 +83,7 @@ instead of the starter in `site/`:
 SRC_DIR=/path/to/my-site make up
 ```
 
-Your site needs two settings to run behind Bloomery, as in
+Your site needs two settings to run behind Ingotyard, as in
 `site/site.toml`: `[media] dir = "/var/lib/wrought/media"` and
 `[auth] behind_proxy = true`.
 
@@ -100,7 +104,7 @@ forge:
       domains: [harbour.example]
       src: ~/sites/harbour
       memory_mb: 1536
-      image: "wrought:aafdca73abd8"               # pinned; default `current`
+      image: "hammerwright:aafdca73abd8"          # pinned; default `current`
 ```
 
 Every setting and its default is in `ansible/group_vars/all.yml`
@@ -109,7 +113,7 @@ hyphens, unique in the environment, and never changes.
 
 ```sh
 make age-key                                   # once per person
-make image                                     # build Wrought from ../wrought
+make image                                     # build Hammerwright from ../hammerwright
 cp ansible/inventories/baremetal/hosts.example.yml ansible/inventories/baremetal/hosts.yml
 $EDITOR ansible/inventories/baremetal/hosts.yml
 make secrets   TARGET=baremetal                # the backup key, shared by the servers
@@ -134,7 +138,7 @@ Day to day, every operation takes a site:
 
 ```sh
 make configure TARGET=x [SITE=y]          # apply config or a changed site; safe to repeat
-make image && make upgrade TARGET=x [SITE=y]   # new Wrought version, one site at a time; rolls back if unhealthy
+make image && make upgrade TARGET=x [SITE=y]   # new Hammerwright version, one site at a time; rolls back if unhealthy
 make backup  TARGET=x [SITE=y]
 make restore TARGET=x SITE=y CONFIRM=yes [SNAPSHOT=id]
 make restore TARGET=x SITE=new FROM=y CONFIRM=yes     # another site's backup
@@ -161,9 +165,9 @@ certificate, with costs and teardown.
 ## How it fits together
 
 ```text
-image/      Dockerfile for the Wrought image (built from the Wrought source)
+image/      Dockerfile for the Hammerwright image (built from the Hammerwright source)
 compose/    site.yml (one site), edge.yml and Caddyfile (the shared Caddy)
-site/       the starter site (Wrought's cms-site example)
+site/       the starter site (Hammerwright's cms-site example)
 ansible/
   group_vars/all.yml   every setting and its default, site_defaults
   inventories/         local, baremetal (hand-written), generated (by tofu)
@@ -251,5 +255,5 @@ remote restic repository, and more than three sites on one server.
 
 ## Licence
 
-Bloomery is dual-licensed under [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE), at your option, like Wrought.
+Ingotyard is dual-licensed under [MIT](LICENSE-MIT) or
+[Apache-2.0](LICENSE-APACHE), at your option, like Hammerwright.

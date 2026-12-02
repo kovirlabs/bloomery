@@ -13,7 +13,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME=bloomery-testhost
+NAME=ingotyard-testhost
 BASE="${TESTHOST_BASE:-debian:trixie}"
 SSH_PORT="${TESTHOST_SSH_PORT:-2223}"
 HTTP_PORT="${TESTHOST_HTTP_PORT:-8080}"
@@ -24,11 +24,11 @@ KEY="$STATE/id_ed25519"
 case "${1:-}" in
 up)
     mkdir -p "$STATE" ansible/inventories/testhost
-    [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C bloomery-testhost -f "$KEY"
+    [ -f "$KEY" ] || ssh-keygen -q -t ed25519 -N '' -C ingotyard-testhost -f "$KEY"
     [ -f "$STATE/age.agekey" ] || age-keygen -o "$STATE/age.agekey" 2>/dev/null
-    docker build --quiet --build-arg "BASE=$BASE" --tag bloomery-testhost:latest test/testhost >/dev/null
+    docker build --quiet --build-arg "BASE=$BASE" --tag ingotyard-testhost:latest test/testhost >/dev/null
     docker rm --force --volumes "$NAME" >/dev/null 2>&1 || true
-    docker volume rm bloomery-testhost-docker bloomery-testhost-containerd >/dev/null 2>&1 || true
+    docker volume rm ingotyard-testhost-docker ingotyard-testhost-containerd >/dev/null 2>&1 || true
     # Privileged: it runs systemd and its own Docker Engine. It has its own
     # network namespace, so its firewall rules do not touch this machine.
     # Docker's and containerd's folders are volumes: image layers cannot be
@@ -36,12 +36,12 @@ up)
     docker run --detach --name "$NAME" --hostname testhost \
         --privileged --cgroupns=private \
         --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
-        --volume bloomery-testhost-docker:/var/lib/docker \
-        --volume bloomery-testhost-containerd:/var/lib/containerd \
+        --volume ingotyard-testhost-docker:/var/lib/docker \
+        --volume ingotyard-testhost-containerd:/var/lib/containerd \
         --publish "127.0.0.1:$SSH_PORT:22" \
         --publish "127.0.0.1:$HTTP_PORT:80" \
         --publish "127.0.0.1:$HTTPS_PORT:443" \
-        bloomery-testhost:latest >/dev/null
+        ingotyard-testhost:latest >/dev/null
     docker exec -i "$NAME" sh -c 'cat > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys' < "$KEY.pub"
     for _ in $(seq 1 60); do
         if ssh -q -i "$KEY" -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=no \
@@ -77,7 +77,7 @@ YAML
     ;;
 down)
     docker rm --force --volumes "$NAME" >/dev/null 2>&1 || true
-    docker volume rm bloomery-testhost-docker bloomery-testhost-containerd >/dev/null 2>&1 || true
+    docker volume rm ingotyard-testhost-docker ingotyard-testhost-containerd >/dev/null 2>&1 || true
     rm -f ansible/secrets/testhost/*.sops.yml
     rmdir ansible/secrets/testhost 2>/dev/null || true
     echo "testhost: removed"

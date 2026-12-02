@@ -1,3 +1,4 @@
 # Copy to backend.hcl (git-ignored) and name your state bucket:
 #   tofu -chdir=tofu/envs/<env> init -backend-config=backend.hcl
-bucket = "my-project-id-bloomery-state"
+# A deployment made before the rename keeps the bucket it has.
+bucket = "my-project-id-ingotyard-state"

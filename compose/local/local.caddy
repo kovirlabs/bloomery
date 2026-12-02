@@ -2,5 +2,5 @@
 # certificate. The edge mounts that site's www volume at /srv/www.
 localhost {
 	tls internal
-	import wrought_site /srv/www/public site-local:4400
+	import hammerwright_site /srv/www/public site-local:4400
 }

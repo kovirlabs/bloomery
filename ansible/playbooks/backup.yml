@@ -15,7 +15,7 @@
         {{ ('--site ' ~ site_only) if site_only | length > 0 else '' }}
       register: backup_run
       changed_when: true
-      when: site_only | length == 0 or site_only in bloomery_sites
+      when: site_only | length == 0 or site_only in ingotyard_sites
 
     - name: Show the result
       ansible.builtin.debug:

@@ -7,7 +7,7 @@
 #   * a warning when the sites' memory adds up to more than 80% of the RAM.
 - name: List the sites on the server
   ansible.builtin.find:
-    paths: "{{ bloomery_root }}/sites"
+    paths: "{{ ingotyard_root }}/sites"
     file_type: directory
     recurse: false
   register: sites_orphans_found
@@ -23,24 +23,24 @@
   vars:
     orphans: >-
       {{ sites_orphans_found.files | map(attribute='path') | map('basename')
-         | reject('in', bloomery_sites.keys() | list) | sort }}
+         | reject('in', ingotyard_sites.keys() | list) | sort }}
   when: site_only | length == 0
 
 - name: List the set-aside data of removed sites
   ansible.builtin.find:
-    paths: "{{ bloomery_data_root }}/removed"
+    paths: "{{ ingotyard_data_root }}/removed"
     file_type: directory
     recurse: false
   register: sites_orphans_removed
-  when: bloomery_data_root | length > 0
+  when: ingotyard_data_root | length > 0
 
 - name: Refuse a name whose data was set aside
   ansible.builtin.assert:
     that: reused | length == 0
     fail_msg: >-
       Site {{ reused | join(', ') }} was removed from {{ inventory_hostname }}; its data is
-      set aside under {{ bloomery_data_root }}/removed/. Purge it first
-      (make purge-site TARGET={{ bloomery_env }} SITE={{ reused | first | default('<name>') }} CONFIRM=yes)
+      set aside under {{ ingotyard_data_root }}/removed/. Purge it first
+      (make purge-site TARGET={{ ingotyard_env }} SITE={{ reused | first | default('<name>') }} CONFIRM=yes)
       or choose another name.
     quiet: true
   vars:
@@ -48,8 +48,8 @@
       {{ sites_orphans_removed.files | default([]) | map(attribute='path') | map('basename')
          | map('regex_replace', '-[0-9]{8}-[0-9]{6}$', '') | unique }}
     reused: >-
-      {{ bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present')
-         | map(attribute='key') | select('in', removed_names) | select('in', bloomery_sites_selected) | list }}
+      {{ ingotyard_sites | dict2items | selectattr('value.state', 'equalto', 'present')
+         | map(attribute='key') | select('in', removed_names) | select('in', ingotyard_sites_selected) | list }}
 
 - name: Warn when the sites need more memory than the server has
   ansible.builtin.debug:
@@ -58,6 +58,6 @@
       more than 80% of its {{ ansible_facts.memtotal_mb }} MB.
   vars:
     total: >-
-      {{ bloomery_sites | dict2items | selectattr('value.state', 'equalto', 'present')
+      {{ ingotyard_sites | dict2items | selectattr('value.state', 'equalto', 'present')
          | map(attribute='value.memory_mb') | map('int') | sum }}
   when: (total | int) > (ansible_facts.memtotal_mb | int) * 0.8

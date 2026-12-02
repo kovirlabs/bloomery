@@ -1,13 +1,15 @@
 # The edge: one Caddy per server in front of every site (compose/edge.yml,
 # project `edge`, container bloomery-edge). It runs before any site; each
 # site then writes its file into sites/ and calls the attach command.
+# The container (bloomery-edge), the attach command and its unit keep their
+# names from before the rename (docs/rename-2026-11.md).
 - name: Create the edge folders
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
     mode: "0755"
   loop:
-    - "{{ bloomery_root }}"
+    - "{{ ingotyard_root }}"
     - "{{ edge_dir }}"
     - "{{ edge_dir }}/sites"
 
@@ -19,13 +21,13 @@
     group: root
     mode: "{{ item.mode }}"
   loop:
-    - { path: "{{ bloomery_data_root }}", mode: "0755" }
-    - { path: "{{ bloomery_data_root }}/edge", mode: "0700" }
-    - { path: "{{ bloomery_data_root }}/edge/caddy", mode: "0700" }
-    - { path: "{{ bloomery_data_root }}/www", mode: "0755" }
+    - { path: "{{ ingotyard_data_root }}", mode: "0755" }
+    - { path: "{{ ingotyard_data_root }}/edge", mode: "0700" }
+    - { path: "{{ ingotyard_data_root }}/edge/caddy", mode: "0700" }
+    - { path: "{{ ingotyard_data_root }}/www", mode: "0755" }
   loop_control:
     label: "{{ item.path }}"
-  when: bloomery_data_root | length > 0
+  when: ingotyard_data_root | length > 0
 
 # Without a data root (the local target) Caddy mounts the `local` site's
 # working-copy volume, which must exist before Caddy starts. Labelled as
@@ -34,7 +36,7 @@
   ansible.builtin.command: docker volume ls --quiet --filter name=^site-local_www$
   register: edge_local_volume
   changed_when: false
-  when: bloomery_data_root | length == 0
+  when: ingotyard_data_root | length == 0
 
 - name: Create the local site's working-copy volume
   ansible.builtin.command: >-
@@ -43,7 +45,7 @@
     --label com.docker.compose.volume=www
     site-local_www
   changed_when: true
-  when: bloomery_data_root | length == 0 and edge_local_volume.stdout | length == 0
+  when: ingotyard_data_root | length == 0 and edge_local_volume.stdout | length == 0
 
 - name: Install the Compose file and the Caddyfile
   ansible.builtin.copy:
@@ -110,6 +112,6 @@
 
 # A new or recreated Caddy container has no site networks yet.
 - name: Attach Caddy to the site networks and reload it
-  ansible.builtin.command: "{{ bloomery_edge_attach }}"
+  ansible.builtin.command: "{{ ingotyard_edge_attach }}"
   register: edge_attach
   changed_when: edge_attach.stdout | length > 0

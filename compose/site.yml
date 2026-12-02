@@ -1,4 +1,4 @@
-# One Wrought site: PostgreSQL and the engine. Every site on a server is
+# One Hammerwright site: PostgreSQL and the engine. Every site on a server is
 # its own Compose project made from this file; the shared Caddy in front
 # is compose/edge.yml.
 #
@@ -9,8 +9,8 @@
 # writes a `.env` beside it with that site's values.
 #
 # Start order (traffic never reaches an app without its schema): postgres
-# is healthy -> `prepare` migrates and builds -> wrought serves and is
-# healthy.
+# is healthy -> `prepare` migrates and builds -> the engine (service
+# `wrought`) serves and is healthy.
 #
 # Two networks, both private to the site: `db` (Postgres and the engine;
 # no way out) and `edge` (the engine and the shared Caddy, which reaches
@@ -20,8 +20,16 @@
 # are public: LOCAL DEVELOPMENT ONLY. Ansible always sets real ones.
 name: site-${SITE_NAME:-local}
 
-x-wrought: &wrought
-  image: ${WROUGHT_IMAGE:-wrought:dev}
+# Names kept from Wrought, the engine's name before the rename
+# (docs/rename-2026-11.md), because existing sites depend on them: the
+# variable WROUGHT_IMAGE (in each site's .env), the service `wrought` (its
+# container), the database user and name `wrought` (fixed when the database
+# was created), the media path /var/lib/wrought/media (in each site's
+# site.toml), and `wrought-entrypoint` and WROUGHT_FORCE_BUILD, which images
+# built before the rename understand too (a site may pin one).
+
+x-hammerwright: &hammerwright
+  image: ${WROUGHT_IMAGE:-hammerwright:dev}
   environment:
     ENGINE_DATABASE_URL: postgres://wrought:${POSTGRES_PASSWORD:-wrought-local-only}@postgres:5432/wrought
     ENGINE_SECRET_KEY: ${ENGINE_SECRET_KEY:-local-only key, not a secret, 0123456789abcdef}
@@ -73,7 +81,7 @@ services:
     networks: [db]
     healthcheck:
       # Over TCP: during initdb the image runs a temporary server that
-      # listens only on the Unix socket (Wrought's DECISIONS.md, v0.4).
+      # listens only on the Unix socket (Hammerwright's DECISIONS.md, v0.4).
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U wrought -d wrought"]
       interval: 2s
       timeout: 3s
@@ -83,7 +91,7 @@ services:
   # Migrations, then a build when the site has none yet or its source
   # changed. Runs to completion before the server starts.
   prepare:
-    <<: *wrought
+    <<: *hammerwright
     command: ["prepare"]
     restart: "no"
     networks: [db]
@@ -92,7 +100,7 @@ services:
         condition: service_healthy
 
   wrought:
-    <<: *wrought
+    <<: *hammerwright
     command: ["serve"]
     restart: ${RESTART_POLICY:-unless-stopped}
     networks:
@@ -117,6 +125,8 @@ networks:
     internal: true
   edge:
     name: site-${SITE_NAME:-local}-edge
+    # The label keeps the old name: existing networks carry it, and
+    # Compose refuses a network whose labels differ.
     labels:
       io.bloomery.edge: "true"
 

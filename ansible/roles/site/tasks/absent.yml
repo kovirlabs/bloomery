@@ -15,7 +15,7 @@
   when: site_absent_found.results | selectattr('stat.exists') | list | length > 0
   vars:
     site_removed_stamp: "{{ ansible_facts.date_time.date | replace('-', '') }}-{{ ansible_facts.date_time.time | replace(':', '') }}"
-    site_removed_dir: "{{ bloomery_data_root }}/removed/{{ site_name }}-{{ site_removed_stamp }}"
+    site_removed_dir: "{{ ingotyard_data_root }}/removed/{{ site_name }}-{{ site_removed_stamp }}"
   block:
     - name: Check whether the site runs
       ansible.builtin.command: docker compose ps --quiet --status running postgres
@@ -43,7 +43,7 @@
       failed_when: false
 
     - name: Reload the edge
-      ansible.builtin.command: "{{ bloomery_edge_attach }}"
+      ansible.builtin.command: "{{ ingotyard_edge_attach }}"
       register: site_absent_reload
       changed_when: site_absent_reload.stdout | length > 0
 
@@ -54,7 +54,7 @@
         removes: "{{ site_dir }}/compose.yml"
 
     - name: Set the site's data aside
-      when: bloomery_data_root | length > 0
+      when: ingotyard_data_root | length > 0
       block:
         - name: Create the folder for the set-aside data
           ansible.builtin.file:
@@ -64,7 +64,7 @@
             group: root
             mode: "0700"
           loop:
-            - "{{ bloomery_data_root }}/removed"
+            - "{{ ingotyard_data_root }}/removed"
             - "{{ site_removed_dir }}"
 
         - name: Move the working copy and the data

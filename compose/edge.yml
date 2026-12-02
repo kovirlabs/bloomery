@@ -17,6 +17,8 @@ name: edge
 services:
   caddy:
     image: ${CADDY_IMAGE:-caddy:2.11.8-alpine}
+    # Kept from before the rename: the running edge has this name
+    # (docs/rename-2026-11.md).
     container_name: bloomery-edge
     restart: ${RESTART_POLICY:-unless-stopped}
     ports:

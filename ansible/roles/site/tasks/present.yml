@@ -19,7 +19,7 @@
     mode: "0755"
 
 - name: Create the data folders
-  when: bloomery_data_root | length > 0
+  when: ingotyard_data_root | length > 0
   block:
     - name: Create the working-copy and media folders
       ansible.builtin.file:
@@ -29,11 +29,11 @@
         group: "{{ item.owner }}"
         mode: "{{ item.mode }}"
       loop:
-        - { path: "{{ bloomery_data_root }}/sites", owner: 0, mode: "0755" }
+        - { path: "{{ ingotyard_data_root }}/sites", owner: 0, mode: "0755" }
         - { path: "{{ site_data_dir }}", owner: 0, mode: "0755" }
         - { path: "{{ site_data_dir }}/dump", owner: 0, mode: "0700" }
-        - { path: "{{ site_www_dir }}", owner: "{{ wrought_uid }}", mode: "0755" }
-        - { path: "{{ site_media_dir }}", owner: "{{ wrought_uid }}", mode: "0755" }
+        - { path: "{{ site_www_dir }}", owner: "{{ hammerwright_uid }}", mode: "0755" }
+        - { path: "{{ site_media_dir }}", owner: "{{ hammerwright_uid }}", mode: "0755" }
       loop_control:
         label: "{{ item.path }}"
 
@@ -81,7 +81,7 @@
     site_image_want: >-
       {{ site_image_pin if site_image_pin | length > 0
          else (site_image_current.stdout | trim) if (site_image_current.stdout | default('') | trim | length > 0 and not site_upgrade | bool)
-         else (wrought_image_tag | default('')) if site_config.image == 'current'
+         else (hammerwright_image_tag | default('')) if site_config.image == 'current'
          else site_config.image }}
 
 - name: Check that an image was built
@@ -100,14 +100,16 @@
   when: site_image_present.rc != 0
   block:
     # The archive of the last build, or of an earlier one: `make image`
-    # keeps the last five as build/wrought-<12 hex>.tar.
+    # keeps the last five as build/hammerwright-<12 hex>.tar. The archive is
+    # named after the tag, so a site pinned to a tag from before the rename
+    # (wrought:<12 hex>) finds build/wrought-<12 hex>.tar.
     - name: Find the image's archive
       ansible.builtin.stat:
         path: "{{ site_archive }}"
       vars:
         site_archive: >-
-          {{ wrought_image_archive if (site_image_want == (wrought_image_tag | default('')) and wrought_image_archive is defined)
-             else (playbook_dir ~ '/../../build/wrought-' ~ (site_image_want | regex_replace('^wrought:', '')) ~ '.tar') }}
+          {{ hammerwright_image_archive if (site_image_want == (hammerwright_image_tag | default('')) and hammerwright_image_archive is defined)
+             else (playbook_dir ~ '/../../build/' ~ (site_image_want | replace(':', '-')) ~ '.tar') }}
       delegate_to: localhost
       become: false
       register: site_archive_stat
@@ -124,16 +126,16 @@
     - name: Copy the image archive to the host
       ansible.builtin.copy:
         src: "{{ site_archive_stat.stat.path }}"
-        dest: "{{ bloomery_root }}/image-{{ site_name }}.tar"
+        dest: "{{ ingotyard_root }}/image-{{ site_name }}.tar"
         mode: "0600"
 
     - name: Load the image archive
-      ansible.builtin.command: docker load --input {{ bloomery_root }}/image-{{ site_name }}.tar
+      ansible.builtin.command: docker load --input {{ ingotyard_root }}/image-{{ site_name }}.tar
       changed_when: true
 
     - name: Remove the copied archive
       ansible.builtin.file:
-        path: "{{ bloomery_root }}/image-{{ site_name }}.tar"
+        path: "{{ ingotyard_root }}/image-{{ site_name }}.tar"
         state: absent
 
 # Pin by ID: the env file names the exact image, so a tag moved later
@@ -248,7 +250,7 @@
     mode: "0644"
 
 - name: Attach the edge to the site's network and reload it
-  ansible.builtin.command: "{{ bloomery_edge_attach }}"
+  ansible.builtin.command: "{{ ingotyard_edge_attach }}"
   register: site_attach
   changed_when: site_attach.stdout | length > 0
 
